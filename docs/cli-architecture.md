@@ -299,6 +299,15 @@ Synchronous retain (default) prints a clear warning not to close the terminal or
 
 Use `--async` to submit the batch and have Orto **poll** `GET /v1/default/banks/{bank}/operations/{id}` for Hindsight’s own `progress.processed` / `progress.total` (when the server reports them). Do **not** scrape Docker container logs for progress: that is fragile and environment-specific; the operations API is the supported channel.
 
+### Thin-section check
+
+The local extraction model (`qwen2.5:7b`) sometimes ends its fact list after the first fact, so a multi-rule section is stored as one memory. The shared retain path (`retainPreparedItems`, used by `seed` and `store`; logic in `src/providers/hindsight/thin-documents.ts`) therefore reads each stored document's `memory_unit_count` (`GET /v1/default/banks/{bank}/documents/{document_id}`) once its retain finishes: right after the call in sync mode, after the operations complete in `--async` mode.
+
+- A document is **thin** when it has at most 1 memory and its content has at least 5 prose lines or bullet items (`THIN_MAX_MEMORY_UNITS`, `THIN_MIN_CONTENT_LINES`; headings, fenced code and table rules do not count). Short connected prose, such as a three-sentence Vision section, is below the threshold and is left alone.
+- For a thin document Orto `DELETE`s it and retains the exact same item again (synchronously), at most 2 retries (`THIN_MAX_RETRIES`). It never uses Hindsight `reprocess`, `prune`, or tombstones.
+- A document still thin after the retries is listed as a gap in the command output, as is any document that ended with 0 memories. If the second store fails after the delete, the id is dropped from the retained set (so the manifest does not record it) and reported.
+- A failed memory-count read is reported, not fatal. `--dry-run` never reaches this path.
+
 `--dry-run` still shows what **would** be retained (and what would be skipped as unchanged).
 
 ## Store: ongoing selected retain

@@ -36,6 +36,12 @@ import {
   type RetainItem,
 } from "../providers/hindsight/client.js";
 import {
+  emptyThinDocumentReport,
+  printThinDocumentReport,
+  repairThinDocuments,
+  type ThinDocumentReport,
+} from "../providers/hindsight/thin-documents.js";
+import {
   collectOperationIds,
   pollOperationUntilDone,
   refreshDeclaredMentalModels,
@@ -540,6 +546,19 @@ async function runPostSeedMentalModelRefresh(input: {
 export interface RetainRunResult {
   retainedIds: Set<string>;
   failed: number;
+  /** Thin-section check outcome (retries, gaps, empty documents). */
+  thinDocuments: ThinDocumentReport;
+}
+
+function mergeThinReports(
+  into: ThinDocumentReport,
+  from: ThinDocumentReport,
+): void {
+  into.thin.push(...from.thin);
+  into.empty.push(...from.empty);
+  into.repaired.push(...from.repaired);
+  into.lost.push(...from.lost);
+  into.unchecked.push(...from.unchecked);
 }
 
 /**
@@ -556,6 +575,7 @@ export async function retainPreparedItems(input: {
 }): Promise<RetainRunResult> {
   const { client, bankId, items, asyncRetain, retryHint } = input;
   const retainedIds = new Set<string>();
+  const thinDocuments = emptyThinDocumentReport();
   let failed = 0;
 
   printRetainWarning(items.length, asyncRetain);
@@ -583,6 +603,10 @@ export async function retainPreparedItems(input: {
         await pollOperationUntilDone(client, bankId, operationId);
       }
     }
+    mergeThinReports(
+      thinDocuments,
+      await repairThinDocuments({ client, bankId, items }),
+    );
   } else {
     const total = items.length;
     console.log(
@@ -602,6 +626,10 @@ export async function retainPreparedItems(input: {
         console.log(
           `  [${n}/${total}] ${formatPercent(n, total)}  done      ${item.document_id}`,
         );
+        mergeThinReports(
+          thinDocuments,
+          await repairThinDocuments({ client, bankId, items: [item] }),
+        );
       } catch (error) {
         failed += 1;
         const message =
@@ -618,7 +646,15 @@ export async function retainPreparedItems(input: {
     }
   }
 
-  return { retainedIds, failed };
+  // A document deleted for a retry whose second store failed is not retained:
+  // keep it out of the manifest so the next seed or store tries it again.
+  for (const id of thinDocuments.lost) {
+    retainedIds.delete(id);
+  }
+  failed += thinDocuments.lost.length;
+  printThinDocumentReport(thinDocuments);
+
+  return { retainedIds, failed, thinDocuments };
 }
 
 function printRetainWarning(itemCount: number, asyncRetain: boolean): void {
