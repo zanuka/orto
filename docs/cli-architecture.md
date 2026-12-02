@@ -140,7 +140,7 @@ node dist/cli.js mcp --write --dry-run
 | `docker` | Print or run a local Hindsight container (`up` / `down` / `status` / `print` / `upgrade`); skipped under Cloud profile |
 | `seed --dry-run` | Scan + extract; print candidates; no retain. `--judge jev` prints the relevance gate, calls TypeSafe, and may recall up to 5 observation summaries and preview extracted facts (both read-only). `--budget N` prints the ranked queue and a cutoff |
 | `seed` | Retain candidates into Hindsight; update local seed manifest |
-| `store --dry-run` | Print known/new/changed/unchanged buckets for allowlisted + discovered markdown; **no** API calls |
+| `store --dry-run` | Print known/new/changed/unchanged/no-candidates buckets for allowlisted + discovered markdown; **no** API calls |
 | `store` | Retain an operator-selected subset (allowlist, `--files`, or interactive pick) via the same seed retain path. `--propose-adopt --judge jev` prints new files to consider; `--apply` writes those paths and does not retain. `--judge jev` on changed files runs the edit durability gate before retain |
 | `status` | Bounded bank drift line (`supported / sampled` and a date). Judge off compares source presence. `--judge jev` asks `still_supported_by_repo` for at most 50 memories |
 | `audit --judge jev` | Read-only prune/refresh plan: judge bank documents one at a time; write `.orto/local/audit-plan.json` (skipped with `--dry-run`); never mutates the bank. Prints the same drift summary |
@@ -314,12 +314,15 @@ The local extraction model (`qwen2.5:7b`) sometimes ends its fact list after the
 
 `seed` bootstraps from a default scan. `store` (`src/commands/store.ts`) is the ongoing follow-up once durable project `.md` already exists on disk: an operator picks which files to retain, previewed first. It never reimplements retain: it filters `prepareSeed`'s discovered sources down to a selected subset (`only: Set<relativePath>`) and calls the same `retainPreparedItems` loop `seed` uses (extracted into `src/commands/seed.ts` and shared), then writes the same `.orto/local/seed-manifest.json`.
 
-Flow: `store` resolves the project root (refusing a disposable git worktree via `src/project/worktree.ts`, walking out to the durable clone via `src/project/registry.ts` when possible), reads `store.allowlist` from `.orto/config.json`, scans with `src/scanner/durable-sources.ts`, and classifies each result into four buckets against the allowlist and the seed manifest's content hashes:
+Flow: `store` resolves the project root (refusing a disposable git worktree via `src/project/worktree.ts`, walking out to the durable clone via `src/project/registry.ts` when possible), reads `store.allowlist` from `.orto/config.json`, scans with `src/scanner/durable-sources.ts`, and classifies each result into five buckets against the allowlist and the seed manifest's content hashes:
 
 - **known**: allowlisted and found on disk (changed + unchanged)
 - **new**: found on disk but not yet allowlisted (never stored implicitly)
 - **changed**: known, content hash differs from the manifest
 - **unchanged**: known, content hash matches (skipped)
+- **no candidates**: known, no manifest entry, and extraction yields no candidates (skipped; such files never get a manifest entry, so they would otherwise be listed as changed every run)
+
+The manifest `contentHash` is the sha256 of the file's raw UTF-8 content (`src/extractor/hash.ts`), so a file reports as changed only when its bytes differ from what was last stored. A hash that matches neither the current file nor `HEAD` means the file was stored from an older (or uncommitted) version.
 
 `--files` and `--add-files` both persist onto `store.allowlist`; `--add-files` never retains. `--yes` stores changed known files only and prints skipped new files. Interactively (TTY, no `--yes`/`--files`), `store` multi-selects new files via `src/utils/prompt.ts`'s `promptMultiSelect`, and always includes changed known files by default. `src/scanner/store-policy.ts` adds a stricter denylist on top of `sensitive.ts`: non-markdown paths, paths outside the project root, `.backpass/`, and Firstmate's `.stow-archive.md` / `.stow-notes.md` disk-pref files (allowed only via explicit `--files`).
 

@@ -11,12 +11,16 @@ import {
   findDurableProjectForWorktree,
   loadCaptainRegistry,
 } from "../project/registry.js";
+import { extractFromSource } from "../extractor/extract.js";
 import { hashContent } from "../extractor/hash.js";
 import {
   checkStoreDeny,
   relativeToProjectRoot,
 } from "../scanner/store-policy.js";
-import { findDurableSources } from "../scanner/durable-sources.js";
+import {
+  findDurableSources,
+  type DurableSource,
+} from "../scanner/durable-sources.js";
 import type { ScannerPolicy } from "../scanner/policy.js";
 import {
   HindsightClient,
@@ -91,6 +95,12 @@ export interface StoreBuckets {
   new: StoreBucketEntry[];
   changed: StoreBucketEntry[];
   unchanged: StoreBucketEntry[];
+  /**
+   * Allowlisted files with no manifest entry whose extraction yields no
+   * candidates. They never get a manifest entry, so without this bucket they
+   * would be listed as changed on every run.
+   */
+  noCandidates: StoreBucketEntry[];
 }
 
 export interface StoreResult {
@@ -160,6 +170,11 @@ function resolveRelativePath(projectRoot: string, cwd: string, raw: string): str
   return relativeToProjectRoot(projectRoot, absolute);
 }
 
+function yieldsNoCandidates(source: DurableSource, content: string): boolean {
+  const extracted = extractFromSource(source, content);
+  return extracted.facts.length === 0 && extracted.heuristicSkips.length === 0;
+}
+
 async function computeBuckets(
   projectRoot: string,
   allowlist: readonly string[],
@@ -173,6 +188,7 @@ async function computeBuckets(
     new: [],
     changed: [],
     unchanged: [],
+    noCandidates: [],
   };
 
   for (const source of sources) {
@@ -197,6 +213,8 @@ async function computeBuckets(
     const previousHash = manifest.sources[source.relativePath]?.contentHash;
     if (previousHash === hash) {
       buckets.unchanged.push(entry);
+    } else if (previousHash === undefined && yieldsNoCandidates(source, content)) {
+      buckets.noCandidates.push(entry);
     } else {
       buckets.changed.push(entry);
     }
@@ -784,6 +802,7 @@ function printStorePlan(input: {
   console.log(`${prefix}new: ${input.buckets.new.length}`);
   console.log(`${prefix}changed: ${input.buckets.changed.length}`);
   console.log(`${prefix}unchanged: ${input.buckets.unchanged.length}`);
+  console.log(`${prefix}no candidates: ${input.buckets.noCandidates.length}`);
 
   if (input.buckets.new.length > 0) {
     console.log("");
@@ -803,6 +822,13 @@ function printStorePlan(input: {
     console.log("");
     console.log("Unchanged (allowlisted, hash matches; skipped):");
     for (const entry of input.buckets.unchanged) {
+      console.log(`  ${entry.relativePath}`);
+    }
+  }
+  if (input.buckets.noCandidates.length > 0) {
+    console.log("");
+    console.log("No candidates (allowlisted, no durable sections extracted; skipped):");
+    for (const entry of input.buckets.noCandidates) {
       console.log(`  ${entry.relativePath}`);
     }
   }

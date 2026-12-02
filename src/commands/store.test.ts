@@ -151,6 +151,38 @@ describe("runStore", () => {
     expect(laterDryRun.buckets.new).toHaveLength(0);
   });
 
+  it("reports a stored file as unchanged until its bytes change, and no-candidate files as such", async () => {
+    const root = await tempProject();
+    await writeConfig(root, {
+      store: { allowlist: ["README.md", "docs/stub.md"] },
+    });
+    await mkdir(join(root, "docs"), { recursive: true });
+    const readme =
+      "# Fixture\n\n## Architecture\n\nThis module owns retain boundaries and stays separate from scanning.";
+    await writeFile(join(root, "README.md"), readme);
+    await writeFile(join(root, "docs", "stub.md"), "# Stub\n\ntiny");
+    stubRetainSuccess();
+    await runStore({ cwd: root, yes: true, apiKey: "test-key" });
+
+    // The stored hash is sha256 of the file bytes: identical content is unchanged,
+    // and a file that yields no candidates is not listed as changed.
+    const same = await runStore({ cwd: root, dryRun: true });
+    expect(same.buckets.unchanged.map((b) => b.relativePath)).toEqual([
+      "README.md",
+    ]);
+    expect(same.buckets.noCandidates.map((b) => b.relativePath)).toEqual([
+      "docs/stub.md",
+    ]);
+    expect(same.buckets.changed).toHaveLength(0);
+
+    // A real edit (the documented cause of #138) is reported as changed.
+    await writeFile(join(root, "README.md"), `${readme}\n\nMore detail added.`);
+    const edited = await runStore({ cwd: root, dryRun: true });
+    expect(edited.buckets.changed.map((b) => b.relativePath)).toEqual([
+      "README.md",
+    ]);
+  });
+
   it("--yes stores changed known files only and skips new files without adopting them", async () => {
     const root = await tempProject();
     await writeConfig(root, { store: { allowlist: ["README.md"] } });
