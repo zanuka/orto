@@ -68,6 +68,10 @@ export interface DocumentSummary {
   retain_params?: Record<string, unknown> | null;
 }
 
+export interface DocumentDetail extends DocumentSummary {
+  original_text?: string;
+}
+
 export interface ListDocumentsOptions {
   q?: string;
   tags?: string[];
@@ -402,6 +406,42 @@ export class HindsightClient {
     }
 
     return items;
+  }
+
+  /** GET one document; `undefined` when Hindsight has no such document (404). */
+  async getDocument(
+    bankId: string,
+    documentId: string,
+  ): Promise<DocumentDetail | undefined> {
+    const url = `${this.baseUrl}/v1/default/banks/${encodeURIComponent(bankId)}/documents/${encodeURIComponent(documentId)}`;
+
+    let response: Response;
+    try {
+      response = await this.fetchImpl(url, {
+        method: "GET",
+        headers: this.headers(),
+      });
+    } catch (error) {
+      throw new OrtoError(
+        `Failed to reach Hindsight at ${this.baseUrl}`,
+        `Could not read document. (${error instanceof Error ? error.message : String(error)})`,
+      );
+    }
+
+    if (response.status === 404) {
+      return undefined;
+    }
+    if (!response.ok) {
+      const body = await safeReadText(response);
+      throw new OrtoError(
+        `Hindsight get document failed (${response.status} ${response.statusText}) for "${documentId}"`,
+        body
+          ? `Response: ${body.slice(0, 500)}.`
+          : `Verify the bank "${bankId}" exists and the API key is valid.`,
+        response.status,
+      );
+    }
+    return (await response.json()) as DocumentDetail;
   }
 
   async deleteDocument(
