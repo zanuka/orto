@@ -183,6 +183,68 @@ describe("runStore", () => {
     ]);
   });
 
+  it("async store writes manifest entries for files whose operations completed and leaves a failed file out (#138)", async () => {
+    const root = await tempProject();
+    await writeConfig(root, { store: { allowlist: ["README.md", "docs/a.md"] } });
+    await mkdir(join(root, "docs"), { recursive: true });
+    await writeFile(
+      join(root, "README.md"),
+      "# Fixture\n\n## Architecture\n\nThis module owns retain boundaries and stays separate from scanning.",
+    );
+    await writeFile(
+      join(root, "docs", "a.md"),
+      "# Doc\n\n## Architecture\n\nThis component owns the extraction boundary and must stay pure.",
+    );
+    const sourceByOperation = new Map<string, string>();
+    let next = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
+        const json = (body: unknown, status = 200): Response =>
+          new Response(JSON.stringify(body), {
+            status,
+            headers: { "Content-Type": "application/json" },
+          });
+        const op = /\/operations\/([^/?]+)/.exec(url)?.[1];
+        if (op !== undefined) {
+          return sourceByOperation.get(op) === "README.md"
+            ? json({ id: op, status: "failed", error_message: "timed out" })
+            : json({ id: op, status: "completed" });
+        }
+        if (init?.method === "POST" && url.includes("/memories")) {
+          const body = JSON.parse(init.body ?? "{}") as {
+            items: Array<{ metadata?: { source?: string } }>;
+          };
+          const id = `op-${(next += 1)}`;
+          sourceByOperation.set(id, body.items[0]?.metadata?.source ?? "");
+          return json({ success: true, async: true, operation_id: id });
+        }
+        return json({}, 404);
+      }),
+    );
+
+    const result = await runStore({
+      cwd: root,
+      yes: true,
+      async: true,
+      apiKey: "test-key",
+    });
+
+    expect(result.failed).toBe(1);
+    const manifest = JSON.parse(
+      await readFile(join(root, ".orto", "local", "seed-manifest.json"), "utf8"),
+    ) as { sources: Record<string, unknown> };
+    expect(Object.keys(manifest.sources)).toEqual(["docs/a.md"]);
+
+    const later = await runStore({ cwd: root, dryRun: true });
+    expect(later.buckets.unchanged.map((b) => b.relativePath)).toEqual([
+      "docs/a.md",
+    ]);
+    expect(later.buckets.changed.map((b) => b.relativePath)).toEqual([
+      "README.md",
+    ]);
+  });
+
   it("--yes stores changed known files only and skips new files without adopting them", async () => {
     const root = await tempProject();
     await writeConfig(root, { store: { allowlist: ["README.md"] } });
