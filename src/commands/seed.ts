@@ -584,28 +584,72 @@ export async function retainPreparedItems(input: {
     console.log(
       `Submitting ${items.length} item(s) asynchronously to Hindsight...`,
     );
-    const response = await client.retain(bankId, {
-      items,
-      async: true,
-    });
-    for (const item of items) {
-      retainedIds.add(item.document_id);
+    // One request per source file, so each operation maps to the file whose
+    // items it carries. A failed or timed-out operation then drops only that
+    // file from the manifest instead of aborting the whole batch (#138).
+    const groups = groupItemsBySource(items);
+    const submitted: Array<{ source: string; items: RetainItem[]; operationIds: string[] }> = [];
+    for (const [source, groupItems] of groups) {
+      try {
+        const response = await client.retain(bankId, {
+          items: groupItems,
+          async: true,
+        });
+        submitted.push({
+          source,
+          items: groupItems,
+          operationIds: collectOperationIds(response),
+        });
+      } catch (error) {
+        failed += 1;
+        console.error(
+          `  ${source}: submit failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        if (isAuthError(error)) {
+          console.error("");
+          console.error(formatError(error));
+          console.error("Stopping early — fix auth and re-run. Example:");
+          console.error(`  ${retryHint}`);
+          break;
+        }
+      }
     }
 
-    const operationIds = collectOperationIds(response);
-    if (operationIds.length === 0) {
-      console.log(
-        "Async retain submitted (no operation id returned). Watch the Hindsight dashboard for progress.",
-      );
-    } else {
-      for (const operationId of operationIds) {
-        console.log(`Tracking operation ${operationId}...`);
-        await pollOperationUntilDone(client, bankId, operationId);
+    const completed: RetainItem[] = [];
+    for (const group of submitted) {
+      if (group.operationIds.length === 0) {
+        console.log(
+          `Async retain submitted for ${group.source} (no operation id returned). Watch the Hindsight dashboard for progress.`,
+        );
       }
+      let ok = true;
+      for (const operationId of group.operationIds) {
+        console.log(`Tracking operation ${operationId} (${group.source})...`);
+        try {
+          await pollOperationUntilDone(client, bankId, operationId);
+        } catch (error) {
+          ok = false;
+          console.error(
+            `  ${group.source}: ${error instanceof Error ? error.message : String(error)}`,
+          );
+          break;
+        }
+      }
+      if (!ok) {
+        failed += 1;
+        console.error(
+          `  ${group.source} was not stored; it stays pending and will be retried on the next store.`,
+        );
+        continue;
+      }
+      for (const item of group.items) {
+        retainedIds.add(item.document_id);
+      }
+      completed.push(...group.items);
     }
     mergeThinReports(
       thinDocuments,
-      await repairThinDocuments({ client, bankId, items }),
+      await repairThinDocuments({ client, bankId, items: completed }),
     );
   } else {
     const total = items.length;
@@ -655,6 +699,20 @@ export async function retainPreparedItems(input: {
   printThinDocumentReport(thinDocuments);
 
   return { retainedIds, failed, thinDocuments };
+}
+
+function groupItemsBySource(items: RetainItem[]): Map<string, RetainItem[]> {
+  const groups = new Map<string, RetainItem[]>();
+  for (const item of items) {
+    const key = item.metadata?.source ?? item.document_id;
+    const group = groups.get(key);
+    if (group === undefined) {
+      groups.set(key, [item]);
+    } else {
+      group.push(item);
+    }
+  }
+  return groups;
 }
 
 function printRetainWarning(itemCount: number, asyncRetain: boolean): void {
