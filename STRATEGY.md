@@ -2,7 +2,7 @@
 
 ## Vision
 
-<!-- vision: author-approved 2026-11-24 -->
+<!-- vision: author-approved 2026-12-04 -->
 
 `orto` exists so that every coding agent working on a project starts from the same reviewed knowledge instead of rediscovering it each session.
 It serves the engineers who maintain a project and the teams they build with, and it turns the durable knowledge they already keep, in the repository or wherever the team writes its decisions, into Hindsight banks those agents can trust.
@@ -17,7 +17,14 @@ Changelogs, tables of contents, install steps, badge walls, lockfiles, and gener
 History is not state: chat, diffs, transcripts, commit messages, and PR bodies belong on the coding-agent bank, and a PR that settles something updates a doc, which is what gets seeded.
 Selection works per section, so one file can contribute its architecture and withhold its changelog.
 Missing a fact is better than retaining an outdated or invented one.
+A bank is written rarely and read constantly. Every irrelevant memory a recall returns is paid for again, in the most expensive model of the session, on every query. Orto therefore spends at write time, on selection and per-section retains that a local model can afford to run slowly, so the read path stays small and cheap. A bank is judged by how few memories an agent must read to find the one that applies.
 Orto curates what people stated; it never infers a decision from code or drafts one from the bank, and a thin bank is reported as a gap, not filled with plausible prose.
+
+### Advise, do not answer
+
+A project bank exists to steer deep-work agents toward what the project already decided, not to answer open-ended questions about past conversations. Memory for coding agents pays off as fewer corrections and lower cost per task, because the agent stops guessing a decision the code does not reveal. A bank is therefore judged on whether the right section is returned cheaply, and whether that section is still true, not on single-search accuracy over chat history. History and transcripts belong to the coding-agent bank. Orto measures a bank by retrieving known sections by their stable id, and reports the result as evidence; task-level corrections and cost are measured with Hindsight's open benchmark, not rebuilt here.
+
+When the project bank and other memory disagree, the project bank wins, because it holds what people reviewed.
 
 ### Every memory traces home
 
@@ -26,6 +33,7 @@ Every source must be able to disappear, so prune and drift stay honest: a gone f
 Re-seeding is incremental: only content whose hash or revision changed is retained again.
 Incremental state and tombstones survive wherever seeding runs, including an ephemeral CI runner.
 Bank health is reported as evidence, such as how many sampled memories their sources still support.
+A recalled memory is a pointer, not the last word. The source section it names is the verbatim record, and an agent can open it, so a retained fact never outranks the document it came from. Where Hindsight offers a verbatim store, wording that must stay exact goes there, and decisions with their reasons go to memory.
 
 ### Agents and events propose, people decide
 
@@ -38,6 +46,7 @@ An agent's decision becomes project knowledge only when a person accepts it into
 New files and external pages are adopted explicitly, deletion and public sharing need confirmation, and low confidence stays in review.
 Secrets and personal data are denied before extraction, before any judge call, and before any retain, by path in the repository and by content scan on the free path for sources without one.
 Cloning a repository never starts a listener, and generated agent rules never claim a gate that nothing enforces.
+Where the server can enforce read-only access for tool clients, Orto turns it on for curated banks. Generated rules alone are never the gate.
 
 ### Local first, Hindsight first
 
@@ -66,6 +75,7 @@ Decisions that span repositories live in a repository that owns them, seeded int
 ### Scope
 
 Orto is not a memory server, not a session-memory plugin, not a docs generator, not a sync script, and not a CI product; it ships forge-neutral commands.
+Orto does not build search over event logs or sessions, and it does not host memory benchmarks. It keeps a small per-repository check that known sections come back from the bank.
 It keeps judgments about what enters, leaves, or is read from a bank; judgments about which agent does the work live in the tools that run agents, which call Orto's judge port and secret sanitizer instead of forking them.
 Generated AGENTS.md and rules carry guidance about the bank, never a workflow's vocabulary.
 Claude Code, Codex, Cursor, Pi, and other harnesses are first-class, and Firstmate is one optional integration, not the center.
