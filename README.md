@@ -1,6 +1,6 @@
 # Orto
 
-![Orto](./images/orto.jpg)
+![Orto](./images/orto-hero.jpg)
 
 **Turn durable project knowledge into agent memory banks**
 
