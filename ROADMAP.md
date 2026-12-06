@@ -26,12 +26,12 @@ High-level phased plan. This is a living document; priorities will shift based o
 
 ## Phase 2: Knowledge Curation & Seeding
 
-- [x] Project scanner for durable sources (README, `/docs`, ADRs): conservative first pass; `AGENTS.md` is integration surface, not seed input
+- [x] Project scanner for durable sources (root `README.md`, `STRATEGY.md`, and `VISION.md`, `/docs`, ADRs): conservative first pass; root STRATEGY/VISION keep every section; `AGENTS.md` is integration surface, not seed input
 - [x] Optional `scanner.include` / `exclude` / `extensions` in `.orto/config.json` (MDX when listed; secrets denylist still wins; `store.allowlist` stays orthogonal)
 - [x] Extraction heuristics that prefer decisions, invariants, and architecture over ephemeral content (YAML frontmatter stripped before section scoring)
 - [x] `orto seed --dry-run`: preview extracted candidates with provenance
 - [x] `orto seed`: retain high-signal knowledge into the configured Hindsight bank
-- [x] Seed progress reporting: do-not-interrupt warning + `[i/N]` percent during sync retain; optional `--async` operation polling
+- [x] Retain UX for `seed` / `store`: plan + rough duration before retain, per-section progress with ETA, closing summary, TTY retry prompts for failed/thin sections, honest non-zero exit when nothing stored or sections still failed (`--yes` / non-TTY never prompt); optional `--async` operation polling ([#140](https://github.com/zanuka/orto/issues/140))
 - [x] Incremental / re-seed support (content-hash manifest under `.orto/local/`)
 - [x] Simple provenance tracking (source file + commit)
 
@@ -40,12 +40,14 @@ High-level phased plan. This is a living document; priorities will shift based o
 ## Phase 3: Local Hosting & Agent Integration
 
 - [x] Docker / local Hindsight helper (`orto docker` or equivalent)
+- [x] `orto docker up`: set LLM model, base URL, and a separate reflect model ([#124](https://github.com/zanuka/orto/issues/124))
 - [x] `orto docker upgrade --to <version>`: backup all banks, recreate on same volume with preserved env, validate fact counts (pinned tags only)
 - [x] MCP endpoint generation for Cursor, Kiro, Claude Code, Roo, Codex, etc.
 - [x] `orto mcp`: emit ready-to-paste configs and rules
 - [x] Optional updates to `AGENTS.md` / Cursor rules that tell agents to prefer the project bank
 - [x] Single-bank focus (multi-bank later)
 - [x] `orto store`: operator-selected, ongoing incremental retain once durable project `.md` already exists on disk (preview first; reuses `seed`'s retain path exactly, no second implementation)
+- [x] Coding-agent bridge: prompt-only `store --propose-from-paths` handoff, quiet-window deferred store queue under `.orto/local/store-queue.json`, `--queue` / `--drain-queue`, and shared watcher enqueue onto the same queue ([#105](https://github.com/zanuka/orto/issues/105); see [docs/coding-agent-bridge.md](./docs/coding-agent-bridge.md))
 - [x] Firstmate dogfood: on-demand `project-bank` skill (`orto mcp --harness firstmate --write-firstmate`) appends a recall-only bank card to the ship brief before a crewmate spawn; crewmates recall, they never seed or store
 
 **Goal:** End-to-end path from repo → configured bank → agent that actually uses it.
@@ -128,8 +130,9 @@ Where it sits: [docs/jev-integration.md](./docs/jev-integration.md).
 Tracked in [JEV-0](https://github.com/zanuka/orto/issues/58) and the [open `jev` issues](https://github.com/zanuka/orto/issues?q=is%3Aissue+is%3Aopen+label%3Ajev).
 The checklist groups those tickets.
 The [issue index](#jev-issue-index) lists the epic.
-JEV-1 through JEV-18 are done in the checklist (JEV-12 and JEV-13 helpers included).
-JEV-1 through JEV-10 are closed on GitHub.
+JEV-1 through JEV-35 are done in the checklist (JEV-12, JEV-13, and JEV-22 through JEV-35 helpers included; JEV-27 closed as registry path resolve).
+JEV-1 through JEV-10 and JEV-27 are closed on GitHub.
+Phase 7 follow-ups still open: [#103](https://github.com/zanuka/orto/issues/103) and [#104](https://github.com/zanuka/orto/issues/104).
 
 - [x] Product rule: `docs/jev.md` states Jev is a judge, not a backend (opt-in, offline fallback, do-not-build, confidence gate, state budget). ([JEV-1](https://github.com/zanuka/orto/issues/20))
 - [x] Judge port: `Judge` interface (`off` / `heuristic` / `jev`), `--judge` / `--confidence` / `--strict` on seed/store/prune, TypeSafe HTTP client with offline fallback. Missing key with `--judge jev` is a hard error; network/429/5xx fall back to heuristics unless `--strict`. Default path makes no TypeSafe calls. ([JEV-2](https://github.com/zanuka/orto/issues/21))
@@ -162,11 +165,13 @@ JEV-1 through JEV-10 are closed on GitHub.
 - [x] Scout-report seedability: `judgeScoutSeedability` asks Noul `is_durable_scout_report` / `is_scratch_pad` + Choice `seed`|`skip`|`review` for investigation reports (typically `data/<id>/report.md`). Default off (`scoutSeed: true` or `ORTO_JEV_SCOUT_SEEDABILITY=1`). Durable findings queue `orto store`/`seed` (never MCP-retain); scratch pads skip; uncertain → review. Docs point captains at TypeSafe's official agent skill (`https://docs.typesafe.ai/agent-skill.md`) without wrapping their installer. `orto mcp` prints the policy notes and still works with the judge off. ([JEV-30](https://github.com/zanuka/orto/issues/46))
 - [x] Multi-bank fact routing: `judgeBankRoute` asks Choice `bank` from configured company-brain bank ids plus `current` and `ask`. Default off (`routeBanks: true` or `ORTO_JEV_BANK_ROUTE=1`). Fewer than two banks never prompts; seed keeps `in_scope`. With billing and design-system banks, a design-token section does not seed the billing bank (`seedCurrent: false`). The helper does not open a second retain client. ([JEV-32](https://github.com/zanuka/orto/issues/47))
 - [x] Destination-kind router: `judgeDestinationKind` asks Choice `destination_kind` (`institutional` | `personal_preference` | `temporal_episode`). Default off (`destinationKind: true` or `ORTO_JEV_DESTINATION_KIND=1`). Institutional stays on Hindsight. A style preference selects Mem0 only when that provider is configured. A temporal episode selects Graphiti only when that provider is configured. An unconfigured destination defaults to Hindsight and warns. No crash. This shipped after JEV-32: bank routing runs only when the resolved provider is still Hindsight. Mem0 and Graphiti adapters are not wired into seed yet. ([JEV-31](https://github.com/zanuka/orto/issues/55))
-- [ ] Firstmate routing (remaining): which bank. ([JEV-27](https://github.com/zanuka/orto/issues/33))
+- [x] Firstmate project bank resolve: captain-home registry (`$FM_HOME/.orto/projects.json`) maps a durable clone to its bank; the `project-bank` skill attaches that bank card by path. The proposed Choice `project` gate did not ship. ([JEV-27](https://github.com/zanuka/orto/issues/33), closed)
 - [x] Share safety: `orto share --profile public` or `hindsight-cloud` with `--judge jev` asks `safe_outside_trusted_network`, `leaks_internal_urls_or_customers`, `sensitivity` (0-3), and Choice `profile_ok` (`local_only` | `vpn` | `public_ok`). An internal runbook with private hostnames cannot pass `public_ok`. A public-by-design standards doc can. Orto applies or refuses the profile. Jev does not publish. Share without `--judge` keeps the Phase 4 profile checks only. ([JEV-33](https://github.com/zanuka/orto/issues/56))
 - [x] Heuristic eval: `pnpm test` and `pnpm eval:judge` score a human-labeled keep/skip/kind fixture with recorded Jev answers and no API key. `ORTO_EVAL_JUDGE_LIVE=1 pnpm eval:judge` is the optional live job. Disagreements are heuristic tweaks. Jev is the yardstick, not a runtime requirement. A security heading with a real standard is kept. Changelog, install, and quick-start headings stay skipped. ([JEV-34](https://github.com/zanuka/orto/issues/48))
 - [x] Bank drift: `orto status` samples at most 50 memories (default 20, one document list page) and prints `supported / sampled` plus a date. With the judge off, support means the source file is still present. With `--judge jev`, support means a confident `still_supported_by_repo`. `orto audit` prints the same summary for its document sample and stores it on the plan. ([JEV-35](https://github.com/zanuka/orto/issues/49))
-- [ ] Jev seed validation and evals: verify `seed --judge jev` across doc, ADR, and API-contract repos ([#102](https://github.com/zanuka/orto/issues/102)), prove whether Jev picks facts that improve MCP answers ([#103](https://github.com/zanuka/orto/issues/103)), and make keep-and-connect seed decisions cheaper, explicit, and measurable ([#104](https://github.com/zanuka/orto/issues/104))
+- [x] Jev seed scorecards across doc, ADR, and API-contract repos: five dry-run scenarios recorded in [docs/jev-seed-scorecards.md](./docs/jev-seed-scorecards.md). Jev-alone at default confidence 0.80 fails every scenario on durable recall (precision held; misses are low-confidence `review` / skip). Follow-ups are confidence / needed-set proof ([#103](https://github.com/zanuka/orto/issues/103)) and a cheaper keep-and-connect control plane ([#104](https://github.com/zanuka/orto/issues/104)). ([#102](https://github.com/zanuka/orto/issues/102))
+- [ ] Prove whether Jev picks facts that improve MCP answers (needed-set approval, confidence / variant decisions from the scorecards). ([#103](https://github.com/zanuka/orto/issues/103))
+- [ ] Make keep-and-connect seed decisions cheaper, explicit, and measurable (borderline / `code-keep` / `code-skip` control plane). ([#104](https://github.com/zanuka/orto/issues/104))
 
 Deferred (still tracked under the Jev epic; land with later phases):
 
@@ -176,11 +181,12 @@ Deferred (still tracked under the Jev epic; land with later phases):
 
 ### Jev issue index
 
-Issue index as of 2 November 2026.
-JEV-1 through JEV-26 and JEV-28 through JEV-35 are done in the checklist (JEV-12, JEV-13, and JEV-22 through JEV-26 plus JEV-28 through JEV-35 helpers included). JEV-32 (bank route) landed before JEV-31 (destination kind).
-JEV-1 through JEV-10 are closed on GitHub.
-Open [`jev`-labeled issues](https://github.com/zanuka/orto/issues?q=is%3Aissue+is%3Aopen+label%3Ajev) are the rest of the table.
+Issue index as of 5 December 2026.
+JEV-1 through JEV-35 are done in the checklist (JEV-12, JEV-13, and JEV-22 through JEV-35 helpers included; JEV-27 closed as registry path resolve, Choice `project` not shipped). JEV-32 (bank route) landed before JEV-31 (destination kind).
+JEV-1 through JEV-10 and JEV-27 are closed on GitHub.
+Open [`jev`-labeled issues](https://github.com/zanuka/orto/issues?q=is%3Aissue+is%3Aopen+label%3Ajev) plus Phase 7 follow-ups [#103](https://github.com/zanuka/orto/issues/103) and [#104](https://github.com/zanuka/orto/issues/104) remain.
 Closed duplicate epic [#19](https://github.com/zanuka/orto/issues/19) is superseded by [#58](https://github.com/zanuka/orto/issues/58).
+Scorecard evidence for [#102](https://github.com/zanuka/orto/issues/102) is closed; that work feeds #103 and #104.
 
 | ID | Issue | Title |
 |----|-------|-------|
@@ -211,7 +217,7 @@ Closed duplicate epic [#19](https://github.com/zanuka/orto/issues/19) is superse
 | JEV-24 | [#45](https://github.com/zanuka/orto/issues/45) | Still-true check at recall time |
 | JEV-25 | [#26](https://github.com/zanuka/orto/issues/26) | Route `reflect` vs `recall` vs mental-model lookup |
 | JEV-26 | [#27](https://github.com/zanuka/orto/issues/27) | Needs-bank gate: does this task need the project bank? |
-| JEV-27 | [#33](https://github.com/zanuka/orto/issues/33) | Firstmate: which Orto project bank? |
+| JEV-27 | [#33](https://github.com/zanuka/orto/issues/33) | Firstmate: which Orto project bank? (closed: registry path resolve; Choice `project` not shipped) |
 | JEV-28 | [#34](https://github.com/zanuka/orto/issues/34) | Task follow-up: knowledge update vs PR-only vs both |
 | JEV-29 | [#35](https://github.com/zanuka/orto/issues/35) | Escalate vs dispatch: needs_captain + which crewmate |
 | JEV-30 | [#46](https://github.com/zanuka/orto/issues/46) | Scout report seedability + official TypeSafe skill pointer |
@@ -225,7 +231,8 @@ Closed duplicate epic [#19](https://github.com/zanuka/orto/issues/19) is superse
 
 ### Reliability & Developer Experience
 
-- [x] Status / health commands (bank drift summary: [JEV-35](https://github.com/zanuka/orto/issues/49))
+- [x] Status / health commands (bank drift summary: [JEV-35](https://github.com/zanuka/orto/issues/49); store queue summary when jobs are pending)
+- [x] Retain plan / progress / summary / honest exit for `seed` and `store` ([#140](https://github.com/zanuka/orto/issues/140))
 - [ ] Better error messages and recovery paths
 - [ ] Bank rename / re-id: when the repo (or desired bank id) changes, keep the same retained knowledge under the new name; update `.orto/` config, bank template, seed manifest, and MCP/agent wiring (`--dry-run`). Do not require a full re-seed into an empty bank
 - [ ] Config schema + validation
@@ -236,7 +243,7 @@ Closed duplicate epic [#19](https://github.com/zanuka/orto/issues/19) is superse
 
 ## Phase 8: Advanced & Extensibility
 
-- [ ] File watcher / event-driven re-seeding (wire `judgeWatcherGate` / `collectSeedEnqueue` into an opt-in watch loop; gate helper: [JEV-13](https://github.com/zanuka/orto/issues/42))
+- [ ] File watcher / event-driven re-seeding (wire `judgeWatcherGate` / `collectSeedEnqueue` into an opt-in watch loop; enqueue already converges on `.orto/local/store-queue.json` from [#105](https://github.com/zanuka/orto/issues/105); gate helper: [JEV-13](https://github.com/zanuka/orto/issues/42))
 - [ ] Multi-provider support: Hindsight remains first-class and the default; other backends are opt-in CLI options
   - [ ] Multi-provider foundation (extract `HindsightProvider`, `--provider` dispatch; destination-kind decision shipped: [JEV-31](https://github.com/zanuka/orto/issues/55), follow-up: [#117](https://github.com/zanuka/orto/issues/117))
   - [ ] Mem0 adapter
