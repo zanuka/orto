@@ -139,7 +139,7 @@ node dist/cli.js mcp --write --dry-run
 | `docs list` | Flat bank document inventory for scripts |
 | `docker` | Print or run a local Hindsight container (`up` / `down` / `status` / `print` / `upgrade`); skipped under Cloud profile |
 | `seed --dry-run` | Scan + extract; print candidates; no retain. `--judge jev` prints the relevance gate, calls TypeSafe, and may recall up to 5 observation summaries and preview extracted facts (both read-only). `--budget N` prints the ranked queue and a cutoff |
-| `seed` | Retain candidates into Hindsight; update local seed manifest |
+| `seed` | Retain candidates into Hindsight; update local seed manifest. Prints the plan, per-section progress with a time estimate, and a summary; asks yes/no questions on a TTY (see below); exits non-zero when a section failed or nothing was retained |
 | `store --dry-run` | Print known/new/changed/unchanged/no-candidates buckets for allowlisted + discovered markdown; **no** API calls |
 | `store` | Retain an operator-selected subset (allowlist, `--files`, or interactive pick) via the same seed retain path. `--propose-adopt --judge jev` prints new files to consider; `--apply` writes those paths and does not retain. `--judge jev` on changed files runs the edit durability gate before retain |
 | `status` | Bounded bank drift line (`supported / sampled` and a date). Judge off compares source presence. `--judge jev` asks `still_supported_by_repo` for at most 50 memories |
@@ -295,7 +295,7 @@ Each candidate gets a stable id used as Hindsight `document_id`, e.g. `orto:READ
 4. Live seed maps candidates → retain items (`content`, `context`, `document_id`, `timestamp: "unset"`, metadata, tags).
 5. On success, rewrite the manifest with new hashes and fact ids.
 
-Synchronous retain (default) prints a clear warning not to close the terminal or press Ctrl+C, then retains **one item at a time** with `[i/N] percent` progress. Hindsight LLM extraction often takes several seconds per item, so a full first seed can take minutes: that is expected, not a hang.
+Synchronous retain (default) prints a clear warning not to close the terminal or press Ctrl+C, then the plan (files, sections, rough duration at ~75s per section), then retains **one item at a time** with `[i/N] percent done <id> (<memories>, <seconds>)` progress and a time-remaining estimate from the running average once the first section completes. Hindsight LLM extraction often takes several seconds per item, so a full first seed can take minutes: that is expected, not a hang.
 
 Use `--async` to submit the batch and have Orto **poll** `GET /v1/default/banks/{bank}/operations/{id}` for Hindsight’s own `progress.processed` / `progress.total` (when the server reports them). Do **not** scrape Docker container logs for progress: that is fragile and environment-specific; the operations API is the supported channel.
 
@@ -307,6 +307,14 @@ The local extraction model (`qwen2.5:7b`) sometimes ends its fact list after the
 - For a thin document Orto `DELETE`s it and retains the exact same item again (synchronously), at most 2 retries (`THIN_MAX_RETRIES`). It never uses Hindsight `reprocess`, `prune`, or tombstones.
 - A document still thin after the retries is listed as a gap in the command output, as is any document that ended with 0 memories. If the second store fails after the delete, the id is dropped from the retained set (so the manifest does not record it) and reported.
 - A failed memory-count read is reported, not fatal. `--dry-run` never reaches this path.
+
+### Retain progress, prompts, and exit code
+
+`retainPreparedItems` (`src/commands/seed.ts`) owns the shared reporter for `seed` and `store`; the pure formatting and estimate helpers live in `src/providers/hindsight/retain-report.ts`. `--async` reports per section too: operations are polled per file (#138), and the sections of a finished file print together with the file's wait time.
+
+Yes/no questions run only when stdin and stdout are TTYs and `--yes` is not set (`retainDecisions`, `promptYesNo` in `src/utils/prompt.ts`): `Proceed?` after the plan, `Retry the N failed section(s) now?` after the run (only those sections; never after an auth stop), and one more try for thin-section gaps left after the automatic retries. `--yes` and non-TTY runs never prompt and never retry. A final summary lists sections retained, memories created, thin sections re-stored or left as gaps, and failed section ids.
+
+The command exits 1 when any section is still failed, or when retains were attempted and none stored (`retainExitFailed`). Declining the plan is a clean exit.
 
 `--dry-run` still shows what **would** be retained (and what would be skipped as unchanged).
 
@@ -324,7 +332,7 @@ Flow: `store` resolves the project root (refusing a disposable git worktree via 
 
 The manifest `contentHash` is the sha256 of the file's raw UTF-8 content (`src/extractor/hash.ts`), so a file reports as changed only when its bytes differ from what was last stored. A hash that matches neither the current file nor `HEAD` means the file was stored from an older (or uncommitted) version.
 
-`--files` and `--add-files` both persist onto `store.allowlist`; `--add-files` never retains. `--yes` stores changed known files only and prints skipped new files. Interactively (TTY, no `--yes`/`--files`), `store` multi-selects new files via `src/utils/prompt.ts`'s `promptMultiSelect`, and always includes changed known files by default. `src/scanner/store-policy.ts` adds a stricter denylist on top of `sensitive.ts`: non-markdown paths, paths outside the project root, `.backpass/`, and Firstmate's `.stow-archive.md` / `.stow-notes.md` disk-pref files (allowed only via explicit `--files`).
+`--files` and `--add-files` both persist onto `store.allowlist`; `--add-files` never retains. `--yes` stores changed known files only, prints skipped new files, and skips the plan confirmation and every retry prompt. Interactively (TTY, no `--yes`/`--files`), `store` multi-selects new files via `src/utils/prompt.ts`'s `promptMultiSelect`, and always includes changed known files by default. `src/scanner/store-policy.ts` adds a stricter denylist on top of `sensitive.ts`: non-markdown paths, paths outside the project root, `.backpass/`, and Firstmate's `.stow-archive.md` / `.stow-notes.md` disk-pref files (allowed only via explicit `--files`).
 
 ## Audit: prune/refresh plan
 

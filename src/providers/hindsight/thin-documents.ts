@@ -69,10 +69,19 @@ export interface ThinDocumentReport {
   lost: string[];
   /** Documents whose memory count could not be read. */
   unchecked: string[];
+  /** Final memory count per checked document id. */
+  counts: Record<string, number>;
 }
 
 export function emptyThinDocumentReport(): ThinDocumentReport {
-  return { thin: [], empty: [], repaired: [], lost: [], unchecked: [] };
+  return {
+    thin: [],
+    empty: [],
+    repaired: [],
+    lost: [],
+    unchecked: [],
+    counts: {},
+  };
 }
 
 /**
@@ -136,6 +145,7 @@ export async function repairThinDocuments(input: {
       report.lost.push(id);
       continue;
     }
+    report.counts[id] = count;
     const gap: DocumentGap = { documentId: id, memoryUnitCount: count, retries };
     if (count === 0) {
       report.empty.push(gap);
