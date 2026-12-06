@@ -34,7 +34,7 @@ import {
 } from "../seeder/manifest.js";
 import { nextManifest, prepareSeed, toRetainItems } from "../seeder/prepare.js";
 import { clearTombstonesForIds } from "../seeder/tombstones.js";
-import { retainPreparedItems } from "./seed.js";
+import { retainDecisions, retainExitFailed, retainPreparedItems } from "./seed.js";
 import {
   createJudge,
   formatAdoptLines,
@@ -83,6 +83,10 @@ export interface StoreOptions {
   codingAgentBank?: string;
   resolvedJudge?: ResolvedJudge;
   previousByPath?: Record<string, string>;
+  /** Override TTY detection for the yes/no prompts (tests). */
+  interactive?: boolean;
+  /** Override the yes/no prompt (tests). */
+  confirm?: (question: string) => Promise<boolean>;
 }
 
 export interface StoreBucketEntry {
@@ -114,6 +118,10 @@ export interface StoreResult {
   addedToAllowlist: string[];
   retained: number;
   failed: number;
+  /** Sections handed to the retain loop; omitted when no retain ran. */
+  attempted?: number;
+  /** The operator declined the plan confirmation. */
+  declined?: boolean;
   async: boolean;
   addFilesOnly: boolean;
   proposals?: AdoptProposal[];
@@ -557,13 +565,16 @@ export async function runStore(options: StoreOptions = {}): Promise<StoreResult>
     };
   }
 
-  if (addedToAllowlist.length > 0) {
-    await saveConfig(projectRoot, { ...config, store: { allowlist } }, false);
-  } else if (config.store === undefined) {
-    await saveConfig(projectRoot, { ...config, store: { allowlist } }, false);
-  }
+  // Persisted before any early return, and after the plan is accepted on the
+  // retain path: a declined plan must not write the allowlist.
+  const persistAllowlist = async (): Promise<void> => {
+    if (addedToAllowlist.length > 0 || config.store === undefined) {
+      await saveConfig(projectRoot, { ...config, store: { allowlist } }, false);
+    }
+  };
 
   if (retainSelected.length === 0) {
+    await persistAllowlist();
     if (editDurability !== undefined && !dryRun) {
       await saveSeedManifest(projectRoot, manifest);
     }
@@ -599,6 +610,7 @@ export async function runStore(options: StoreOptions = {}): Promise<StoreResult>
   });
 
   if (prepared.factsToRetain.length === 0) {
+    await persistAllowlist();
     if (editDurability !== undefined) {
       await saveSeedManifest(projectRoot, manifest);
     }
@@ -631,16 +643,27 @@ export async function runStore(options: StoreOptions = {}): Promise<StoreResult>
     baseUrl,
     ...(apiKey !== undefined ? { apiKey } : {}),
   });
-  const { retainedIds, failed } = await retainPreparedItems({
+  const retainRun = await retainPreparedItems({
     client,
     bankId: config.bankId,
     items: toRetainItems(prepared.factsToRetain),
     asyncRetain,
     retryHint: "ORTO_HINDSIGHT_API_KEY='your-key' pnpm orto store --yes",
+    decisions: retainDecisions({
+      yes,
+      ...(options.interactive !== undefined
+        ? { interactive: options.interactive }
+        : {}),
+      ...(options.confirm !== undefined ? { confirm: options.confirm } : {}),
+    }),
   });
+  const { retainedIds, failed, attempted, declined } = retainRun;
 
-  manifest = nextManifest(manifest, config.bankId, prepared, retainedIds);
-  await saveSeedManifest(projectRoot, manifest);
+  if (!declined) {
+    await persistAllowlist();
+    manifest = nextManifest(manifest, config.bankId, prepared, retainedIds);
+    await saveSeedManifest(projectRoot, manifest);
+  }
   if (retainedIds.size > 0) {
     await clearTombstonesForIds(projectRoot, retainedIds);
     for (const source of prepared.sources) {
@@ -668,7 +691,9 @@ export async function runStore(options: StoreOptions = {}): Promise<StoreResult>
   }
 
   console.log("");
-  if (retainedIds.size > 0) {
+  if (declined) {
+    console.log("Nothing was stored (plan declined).");
+  } else if (retainedIds.size > 0) {
     console.log(
       `Stored ${retainedIds.size} item(s)${asyncRetain ? " (async)" : ""}${failed > 0 ? `, ${failed} failed` : ""}.`,
     );
@@ -690,6 +715,8 @@ export async function runStore(options: StoreOptions = {}): Promise<StoreResult>
     addedToAllowlist,
     retained: retainedIds.size,
     failed,
+    attempted,
+    declined,
     async: asyncRetain,
     addFilesOnly: false,
     ...(editDurability !== undefined ? { editDurability } : {}),
@@ -863,7 +890,13 @@ export async function runStoreCommand(options: StoreOptions = {}): Promise<void>
     return;
   }
   const result = await runStore(options);
-  if (result.failed > 0) {
+  if (
+    retainExitFailed({
+      failed: result.failed,
+      attempted: result.attempted ?? 0,
+      retained: result.retained,
+    })
+  ) {
     process.exitCode = 1;
   }
 }

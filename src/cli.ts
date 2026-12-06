@@ -318,6 +318,10 @@ async function main(): Promise<void> {
       )
       .option("--async", "Submit retain asynchronously to Hindsight")
       .option(
+        "-y, --yes",
+        "Skip the plan confirmation and every yes/no prompt (never retries failed sections)",
+      )
+      .option(
         "--budget <n>",
         "With --judge jev, retain the top N ranked candidates this run. The rest stay pending",
       ),
@@ -329,6 +333,7 @@ async function main(): Promise<void> {
       hindsightUrl?: string;
       apiKey?: string;
       async?: boolean;
+      yes?: boolean;
       budget?: string;
       judge?: string;
       confidence?: string;
@@ -339,6 +344,7 @@ async function main(): Promise<void> {
         dryRun: Boolean(opts.dryRun),
         force: Boolean(opts.force),
         async: Boolean(opts.async),
+        yes: Boolean(opts.yes),
         refreshMentalModels: Boolean(opts.refreshMentalModels),
         ...(opts.budget !== undefined ? { budget: parseBudget(opts.budget) } : {}),
         ...(opts.hindsightUrl !== undefined

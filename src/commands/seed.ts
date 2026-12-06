@@ -59,7 +59,15 @@ import {
   type PreparedSeed,
 } from "../seeder/prepare.js";
 import { clearTombstonesForIds } from "../seeder/tombstones.js";
+import {
+  buildRetainPlan,
+  estimateRemainingSeconds,
+  formatRetainPlanLines,
+  formatRetainSummaryLines,
+  formatSectionProgressLine,
+} from "../providers/hindsight/retain-report.js";
 import { formatError, isAuthError } from "../utils/errors.js";
+import { isInteractiveSession, promptYesNo } from "../utils/prompt.js";
 import { pathExists, readJsonFile } from "../utils/fs.js";
 
 export interface SeedOptions {
@@ -69,6 +77,12 @@ export interface SeedOptions {
   hindsightUrl?: string;
   apiKey?: string;
   async?: boolean;
+  /** Skip every yes/no prompt (plan confirmation, retries). */
+  yes?: boolean;
+  /** Override TTY detection (tests). */
+  interactive?: boolean;
+  /** Override the yes/no prompt (tests). */
+  confirm?: (question: string) => Promise<boolean>;
   refreshMentalModels?: boolean;
   judge?: string;
   confidence?: number;
@@ -90,6 +104,10 @@ export interface SeedResult {
   retained: number;
   async: boolean;
   failed: number;
+  /** Sections handed to the retain loop (0 when nothing ran or declined). */
+  attempted: number;
+  /** The operator declined the plan confirmation. */
+  declined: boolean;
   relevance?: RelevanceReport;
 }
 
@@ -329,6 +347,8 @@ export async function runSeed(options: SeedOptions = {}): Promise<SeedResult> {
       retained: 0,
       async: asyncRetain,
       failed: 0,
+      attempted: 0,
+      declined: false,
       ...(relevance !== undefined ? { relevance } : {}),
     };
   }
@@ -342,6 +362,8 @@ export async function runSeed(options: SeedOptions = {}): Promise<SeedResult> {
 
   let retainedIds = new Set<string>();
   let failed = 0;
+  let attempted = 0;
+  let declined = false;
 
   if (prepared.factsToRetain.length === 0) {
     console.log("Nothing was sent to Hindsight.");
@@ -352,12 +374,17 @@ export async function runSeed(options: SeedOptions = {}): Promise<SeedResult> {
       items: toRetainItems(prepared.factsToRetain),
       asyncRetain,
       retryHint: "ORTO_HINDSIGHT_API_KEY='your-key' pnpm orto seed",
+      decisions: retainDecisions(options),
     });
     retainedIds = retainResult.retainedIds;
     failed = retainResult.failed;
+    attempted = retainResult.attempted;
+    declined = retainResult.declined;
 
     console.log("");
-    if (retainedIds.size > 0) {
+    if (declined) {
+      console.log("Nothing was retained (plan declined).");
+    } else if (retainedIds.size > 0) {
       console.log(
         `Retained ${retainedIds.size} item(s)${asyncRetain ? " (async)" : ""}${failed > 0 ? `, ${failed} failed` : ""}.`,
       );
@@ -366,7 +393,7 @@ export async function runSeed(options: SeedOptions = {}): Promise<SeedResult> {
     }
   }
 
-  if (shouldPersistSeedManifest(retainedIds, relevance)) {
+  if (!declined && shouldPersistSeedManifest(retainedIds, relevance)) {
     await persistSeedManifest({
       projectRoot,
       bankId: config.bankId,
@@ -414,7 +441,26 @@ export async function runSeed(options: SeedOptions = {}): Promise<SeedResult> {
     retained: retainedIds.size,
     async: asyncRetain,
     failed,
+    attempted,
+    declined,
     ...(relevance !== undefined ? { relevance } : {}),
+  };
+}
+
+/**
+ * Yes/no prompts run only in a real terminal (stdin and stdout TTYs) and never
+ * with `--yes`; CI, pipes, and tests never block on stdin.
+ */
+export function retainDecisions(options: {
+  yes?: boolean;
+  interactive?: boolean;
+  confirm?: (question: string) => Promise<boolean>;
+}): RetainDecisions {
+  const interactive =
+    options.yes !== true && (options.interactive ?? isInteractiveSession());
+  return {
+    interactive,
+    ...(options.confirm !== undefined ? { confirm: options.confirm } : {}),
   };
 }
 
@@ -543,11 +589,39 @@ async function runPostSeedMentalModelRefresh(input: {
   );
 }
 
+export interface RetainDecisions {
+  /**
+   * Ask yes/no questions on the CLI (plan confirmation, retry of failed
+   * sections, one more try for thin sections). Callers set this only when
+   * stdin and stdout are TTYs and `--yes` was not passed; otherwise nothing
+   * is ever prompted.
+   */
+  interactive: boolean;
+  /** Yes/no answer source; defaults to the line prompt on stdin. */
+  confirm?: (question: string) => Promise<boolean>;
+}
+
 export interface RetainRunResult {
   retainedIds: Set<string>;
+  /** Sections still failed at the end (after any interactive retry). */
   failed: number;
+  /** Document ids of the sections still failed. */
+  failedIds: string[];
+  /** Sections handed to the retain loop (0 when the operator declined). */
+  attempted: number;
+  /** The operator answered no to the plan confirmation; nothing was sent. */
+  declined: boolean;
   /** Thin-section check outcome (retries, gaps, empty documents). */
   thinDocuments: ThinDocumentReport;
+}
+
+/** Fail the process when a section failed, or retains ran and none stuck. */
+export function retainExitFailed(result: {
+  failed: number;
+  attempted: number;
+  retained: number;
+}): boolean {
+  return result.failed > 0 || (result.attempted > 0 && result.retained === 0);
 }
 
 function mergeThinReports(
@@ -559,12 +633,17 @@ function mergeThinReports(
   into.repaired.push(...from.repaired);
   into.lost.push(...from.lost);
   into.unchecked.push(...from.unchecked);
+  Object.assign(into.counts, from.counts);
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 /**
  * Shared retain-execution loop for both `seed` and `store`: same client
  * call, same sync/async modes, same progress/warning output. `store` must
- * not reimplement this — it only decides *which* prepared items to pass in.
+ * not reimplement this: it only decides *which* prepared items to pass in.
  */
 export async function retainPreparedItems(input: {
   client: HindsightClient;
@@ -572,23 +651,151 @@ export async function retainPreparedItems(input: {
   items: RetainItem[];
   asyncRetain: boolean;
   retryHint: string;
+  decisions?: RetainDecisions;
+  now?: () => number;
 }): Promise<RetainRunResult> {
   const { client, bankId, items, asyncRetain, retryHint } = input;
+  const now = input.now ?? Date.now;
+  const interactive = input.decisions?.interactive ?? false;
+  const confirm =
+    input.decisions?.confirm ?? ((question: string) => promptYesNo(question));
   const retainedIds = new Set<string>();
   const thinDocuments = emptyThinDocumentReport();
-  let failed = 0;
+  /** document_id -> why it failed; cleared when a retry succeeds. */
+  const failures = new Map<string, string>();
+  const byId = new Map(items.map((item) => [item.document_id, item]));
+  const runStartedAt = now();
 
+  const finish = (declined: boolean): RetainRunResult => ({
+    retainedIds,
+    failed: failures.size,
+    failedIds: [...failures.keys()],
+    attempted: declined ? 0 : items.length,
+    declined,
+    thinDocuments,
+  });
+
+  for (const line of formatRetainPlanLines(buildRetainPlan(items), asyncRetain)) {
+    console.log(line);
+  }
+  console.log("");
+  if (interactive) {
+    if (!(await confirm("Proceed?"))) {
+      console.log("Cancelled. Nothing was sent to Hindsight.");
+      return finish(true);
+    }
+    console.log("");
+  }
   printRetainWarning(items.length, asyncRetain);
 
-  if (asyncRetain) {
+  /** Per-section progress with a time estimate from the running average. */
+  const startPass = (total: number) => {
+    const startedAt = now();
+    let completed = 0;
+    return {
+      total,
+      startedAt,
+      done(
+        item: RetainItem,
+        memories: number | undefined,
+        seconds: number,
+        perFile = false,
+      ): void {
+        completed += 1;
+        const remainingSeconds = estimateRemainingSeconds(
+          (now() - startedAt) / 1000,
+          completed,
+          total,
+        );
+        console.log(
+          formatSectionProgressLine({
+            index: completed,
+            total,
+            documentId: item.document_id,
+            memories,
+            seconds,
+            perFile,
+            remainingSeconds,
+          }),
+        );
+      },
+    };
+  };
+
+  /** Run the thin check for items; documents lost to a retry become failures. */
+  const checkThin = async (
+    checkItems: readonly RetainItem[],
+  ): Promise<ThinDocumentReport> => {
+    const report = await repairThinDocuments({
+      client,
+      bankId,
+      items: checkItems,
+    });
+    mergeThinReports(thinDocuments, report);
+    for (const id of report.lost) {
+      retainedIds.delete(id);
+      failures.set(
+        id,
+        "deleted for a thin-section retry and could not be stored again",
+      );
+    }
+    return report;
+  };
+
+  const syncPass = async (passItems: RetainItem[]): Promise<boolean> => {
+    const total = passItems.length;
+    const progress = startPass(total);
+    for (const [index, item] of passItems.entries()) {
+      const n = index + 1;
+      const pct = formatPercent(n - 1, total);
+      console.log(`  [${n}/${total}] ${pct}  starting  ${item.document_id}`);
+      const startedAt = now();
+      try {
+        await client.retain(bankId, { items: [item], async: false });
+        retainedIds.add(item.document_id);
+        failures.delete(item.document_id);
+        const report = await checkThin([item]);
+        if (report.lost.includes(item.document_id)) {
+          console.error(
+            `  [${n}/${total}] failed    ${item.document_id}: ${failures.get(item.document_id) ?? "lost"}`,
+          );
+          continue;
+        }
+        progress.done(
+          item,
+          report.counts[item.document_id],
+          (now() - startedAt) / 1000,
+        );
+      } catch (error) {
+        const message = errorMessage(error);
+        failures.set(item.document_id, message);
+        console.error(`  [${n}/${total}] failed    ${item.document_id}: ${message}`);
+        if (isAuthError(error)) {
+          console.error("");
+          console.error(formatError(error));
+          console.error("Stopping early, fix auth and re-run. Example:");
+          console.error(`  ${retryHint}`);
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  const asyncPass = async (passItems: RetainItem[]): Promise<boolean> => {
     console.log(
-      `Submitting ${items.length} item(s) asynchronously to Hindsight...`,
+      `Submitting ${passItems.length} item(s) asynchronously to Hindsight...`,
     );
     // One request per source file, so each operation maps to the file whose
     // items it carries. A failed or timed-out operation then drops only that
     // file from the manifest instead of aborting the whole batch (#138).
-    const groups = groupItemsBySource(items);
-    const submitted: Array<{ source: string; items: RetainItem[]; operationIds: string[] }> = [];
+    const groups = groupItemsBySource(passItems);
+    const submitted: Array<{
+      source: string;
+      items: RetainItem[];
+      operationIds: string[];
+    }> = [];
+    let stopped = false;
     for (const [source, groupItems] of groups) {
       try {
         const response = await client.retain(bankId, {
@@ -601,42 +808,47 @@ export async function retainPreparedItems(input: {
           operationIds: collectOperationIds(response),
         });
       } catch (error) {
-        failed += 1;
-        console.error(
-          `  ${source}: submit failed: ${error instanceof Error ? error.message : String(error)}`,
-        );
+        const message = errorMessage(error);
+        for (const item of groupItems) {
+          failures.set(item.document_id, `submit failed: ${message}`);
+        }
+        console.error(`  ${source}: submit failed: ${message}`);
         if (isAuthError(error)) {
           console.error("");
           console.error(formatError(error));
-          console.error("Stopping early — fix auth and re-run. Example:");
+          console.error("Stopping early, fix auth and re-run. Example:");
           console.error(`  ${retryHint}`);
+          stopped = true;
           break;
         }
       }
     }
 
-    const completed: RetainItem[] = [];
+    const progress = startPass(
+      submitted.reduce((sum, group) => sum + group.items.length, 0),
+    );
+    let lastDoneAt = now();
     for (const group of submitted) {
       if (group.operationIds.length === 0) {
         console.log(
           `Async retain submitted for ${group.source} (no operation id returned). Watch the Hindsight dashboard for progress.`,
         );
       }
-      let ok = true;
+      let failure: string | undefined;
       for (const operationId of group.operationIds) {
         console.log(`Tracking operation ${operationId} (${group.source})...`);
         try {
           await pollOperationUntilDone(client, bankId, operationId);
         } catch (error) {
-          ok = false;
-          console.error(
-            `  ${group.source}: ${error instanceof Error ? error.message : String(error)}`,
-          );
+          failure = errorMessage(error);
+          console.error(`  ${group.source}: ${failure}`);
           break;
         }
       }
-      if (!ok) {
-        failed += 1;
+      if (failure !== undefined) {
+        for (const item of group.items) {
+          failures.set(item.document_id, failure);
+        }
         console.error(
           `  ${group.source} was not stored; it stays pending and will be retried on the next store.`,
         );
@@ -644,61 +856,96 @@ export async function retainPreparedItems(input: {
       }
       for (const item of group.items) {
         retainedIds.add(item.document_id);
+        failures.delete(item.document_id);
       }
-      completed.push(...group.items);
+      const report = await checkThin(group.items);
+      const seconds = (now() - lastDoneAt) / 1000;
+      lastDoneAt = now();
+      for (const item of group.items) {
+        if (report.lost.includes(item.document_id)) {
+          console.error(
+            `  ${item.document_id}: ${failures.get(item.document_id) ?? "lost"}`,
+          );
+          continue;
+        }
+        progress.done(item, report.counts[item.document_id], seconds, true);
+      }
     }
-    mergeThinReports(
-      thinDocuments,
-      await repairThinDocuments({ client, bankId, items: completed }),
-    );
-  } else {
-    const total = items.length;
+    return stopped;
+  };
+
+  const runPass = (passItems: RetainItem[]): Promise<boolean> =>
+    asyncRetain ? asyncPass(passItems) : syncPass(passItems);
+
+  if (!asyncRetain) {
     console.log(
-      `Retaining ${total} item(s) synchronously (LLM extraction per item).`,
+      `Retaining ${items.length} item(s) synchronously (LLM extraction per item).`,
     );
     console.log("Progress:");
-    for (const [index, item] of items.entries()) {
-      const n = index + 1;
-      const pct = formatPercent(n - 1, total);
-      console.log(`  [${n}/${total}] ${pct}  starting  ${item.document_id}`);
-      try {
-        await client.retain(bankId, {
-          items: [item],
-          async: false,
-        });
-        retainedIds.add(item.document_id);
-        console.log(
-          `  [${n}/${total}] ${formatPercent(n, total)}  done      ${item.document_id}`,
-        );
-        mergeThinReports(
-          thinDocuments,
-          await repairThinDocuments({ client, bankId, items: [item] }),
-        );
-      } catch (error) {
-        failed += 1;
-        const message =
-          error instanceof Error ? error.message : String(error);
-        console.error(`  [${n}/${total}] failed    ${message}`);
-        if (isAuthError(error)) {
-          console.error("");
-          console.error(formatError(error));
-          console.error("Stopping early — fix auth and re-run. Example:");
-          console.error(`  ${retryHint}`);
-          break;
-        }
-      }
+  }
+  let stoppedEarly = await runPass(items);
+
+  // Decision: retry the failed sections (never on an auth stop, never with
+  // --yes or without a TTY).
+  while (interactive && !stoppedEarly && failures.size > 0) {
+    const ids = [...failures.keys()];
+    if (!(await confirm(`Retry the ${ids.length} failed section(s) now?`))) {
+      break;
+    }
+    const retryItems = ids.flatMap((id) => {
+      const item = byId.get(id);
+      return item === undefined ? [] : [item];
+    });
+    thinDocuments.lost = thinDocuments.lost.filter((id) => !ids.includes(id));
+    failures.clear();
+    stoppedEarly = await runPass(retryItems);
+  }
+
+  printThinDocumentReport(thinDocuments);
+
+  // Decision: one more try for sections the automatic retries left thin.
+  if (interactive && thinDocuments.thin.length > 0) {
+    const gapIds = thinDocuments.thin.map((gap) => gap.documentId);
+    const question = `${gapIds.length} thin section(s) are still stored as a single memory. Try them once more?`;
+    if (await confirm(question)) {
+      thinDocuments.thin = [];
+      const gapItems = gapIds.flatMap((id) => {
+        const item = byId.get(id);
+        return item === undefined ? [] : [item];
+      });
+      console.log("");
+      const report = await checkThin(gapItems);
+      printThinDocumentReport({ ...report, unchecked: [] });
     }
   }
 
-  // A document deleted for a retry whose second store failed is not retained:
-  // keep it out of the manifest so the next seed or store tries it again.
-  for (const id of thinDocuments.lost) {
-    retainedIds.delete(id);
+  let memories = 0;
+  let memoriesUnknown = 0;
+  for (const id of retainedIds) {
+    const count = thinDocuments.counts[id];
+    if (count === undefined) {
+      memoriesUnknown += 1;
+    } else {
+      memories += count;
+    }
   }
-  failed += thinDocuments.lost.length;
-  printThinDocumentReport(thinDocuments);
+  console.log("");
+  for (const line of formatRetainSummaryLines({
+    total: items.length,
+    retained: retainedIds.size,
+    memories,
+    memoriesUnknown,
+    elapsedSeconds: (now() - runStartedAt) / 1000,
+    thin: thinDocuments,
+    failures: [...failures].map(([documentId, message]) => ({
+      documentId,
+      message,
+    })),
+  })) {
+    console.log(line);
+  }
 
-  return { retainedIds, failed, thinDocuments };
+  return finish(false);
 }
 
 function groupItemsBySource(items: RetainItem[]): Map<string, RetainItem[]> {
@@ -1055,7 +1302,13 @@ function resolveObservationRecall(input: {
 
 export async function runSeedCommand(options: SeedOptions = {}): Promise<void> {
   const result = await runSeed(options);
-  if (result.failed > 0) {
+  if (
+    retainExitFailed({
+      failed: result.failed,
+      attempted: result.attempted,
+      retained: result.retained,
+    })
+  ) {
     process.exitCode = 1;
   }
 }

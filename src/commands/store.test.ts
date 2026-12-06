@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -14,7 +14,7 @@ import {
 import { KNOWLEDGE_KIND_IDS } from "../judge/knowledge-kinds.js";
 import type { ChoiceAnswer, Judge, JudgeEvaluateInput, JudgeResult } from "../judge/types.js";
 import type { ResolvedJudge } from "../judge/resolve.js";
-import { runStore } from "./store.js";
+import { runStore, runStoreCommand } from "./store.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -243,6 +243,160 @@ describe("runStore", () => {
     expect(later.buckets.changed.map((b) => b.relativePath)).toEqual([
       "README.md",
     ]);
+  });
+
+  describe("progress prompts and exit code (#140)", () => {
+    const originalExitCode = process.exitCode;
+    afterEach(() => {
+      process.exitCode = originalExitCode;
+    });
+
+    async function allowlistedReadme(): Promise<string> {
+      const root = await tempProject();
+      await writeConfig(root, { store: { allowlist: ["README.md"] } });
+      await writeFile(
+        join(root, "README.md"),
+        "# Fixture\n\n## Architecture\n\nThis module owns retain boundaries and stays separate from scanning.",
+      );
+      return root;
+    }
+
+    function stubRetainFailure(): ReturnType<typeof vi.fn> {
+      const fetchImpl = vi.fn(async () => new Response("{}", { status: 500 }));
+      vi.stubGlobal("fetch", fetchImpl);
+      return fetchImpl;
+    }
+
+    it("exits non-zero when a section failed", async () => {
+      const root = await allowlistedReadme();
+      stubRetainFailure();
+      process.exitCode = undefined;
+      await runStoreCommand({ cwd: root, yes: true, apiKey: "test-key" });
+      expect(process.exitCode).toBe(1);
+    });
+
+    it("exits zero when everything was stored", async () => {
+      const root = await allowlistedReadme();
+      stubRetainSuccess();
+      process.exitCode = undefined;
+      await runStoreCommand({ cwd: root, yes: true, apiKey: "test-key" });
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it("asks for the plan on a TTY and stores nothing on no", async () => {
+      const root = await allowlistedReadme();
+      const fetchImpl = vi.fn();
+      vi.stubGlobal("fetch", fetchImpl);
+      const questions: string[] = [];
+      const result = await runStore({
+        cwd: root,
+        apiKey: "test-key",
+        interactive: true,
+        confirm: async (question) => {
+          questions.push(question);
+          return false;
+        },
+      });
+      expect(questions).toEqual(["Proceed?"]);
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ declined: true, retained: 0, failed: 0 });
+    });
+
+    it("a declined plan writes no manifest, allowlist, or other local file", async () => {
+      const root = await tempProject();
+      await writeConfig(root);
+      await writeFile(
+        join(root, "README.md"),
+        "# Fixture\n\n## Architecture\n\nThis module owns retain boundaries and stays separate from scanning.",
+      );
+      stubRetainSuccess();
+      const configBefore = await readFile(join(root, ".orto", "config.json"), "utf8");
+
+      const result = await runStore({
+        cwd: root,
+        files: "README.md",
+        apiKey: "test-key",
+        interactive: true,
+        confirm: async () => false,
+      });
+
+      expect(result.declined).toBe(true);
+      expect(await readFile(join(root, ".orto", "config.json"), "utf8")).toBe(configBefore);
+      await expect(
+        readFile(join(root, ".orto", "local", "seed-manifest.json"), "utf8"),
+      ).rejects.toThrow();
+      await expect(readdir(join(root, ".orto", "local"))).rejects.toThrow();
+    });
+
+    it("a declined plan leaves an existing manifest byte-identical", async () => {
+      const root = await allowlistedReadme();
+      stubRetainSuccess();
+      await runStore({ cwd: root, yes: true, apiKey: "test-key" });
+      const manifestPath = join(root, ".orto", "local", "seed-manifest.json");
+      const before = await readFile(manifestPath, "utf8");
+      await writeFile(
+        join(root, "README.md"),
+        "# Fixture\n\n## Architecture\n\nThis module owns retain boundaries. Edited.",
+      );
+
+      await runStore({
+        cwd: root,
+        apiKey: "test-key",
+        interactive: true,
+        confirm: async () => false,
+      });
+
+      expect(await readFile(manifestPath, "utf8")).toBe(before);
+    });
+
+    it("--dry-run writes no manifest", async () => {
+      const root = await allowlistedReadme();
+      await runStore({ cwd: root, dryRun: true });
+      await expect(
+        readFile(join(root, ".orto", "local", "seed-manifest.json"), "utf8"),
+      ).rejects.toThrow();
+    });
+
+    it("stores after a yes, and --yes skips the question entirely", async () => {
+      const root = await allowlistedReadme();
+      stubRetainSuccess();
+      const confirm = vi.fn(async () => true);
+      const yes = await runStore({
+        cwd: root,
+        apiKey: "test-key",
+        interactive: true,
+        confirm,
+      });
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(yes.retained).toBeGreaterThan(0);
+
+      const skipped = vi.fn(async () => true);
+      await runStore({
+        cwd: root,
+        force: true,
+        yes: true,
+        apiKey: "test-key",
+        interactive: true,
+        confirm: skipped,
+      });
+      expect(skipped).not.toHaveBeenCalled();
+    });
+
+    it("never prompts without a TTY and does not retry failures on its own", async () => {
+      const root = await allowlistedReadme();
+      const fetchImpl = stubRetainFailure();
+      const confirm = vi.fn(async () => true);
+      const result = await runStore({
+        cwd: root,
+        yes: true,
+        apiKey: "test-key",
+        interactive: false,
+        confirm,
+      });
+      expect(confirm).not.toHaveBeenCalled();
+      expect(result.failed).toBe(1);
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("--yes stores changed known files only and skips new files without adopting them", async () => {

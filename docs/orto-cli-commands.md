@@ -195,6 +195,7 @@ Scan durable sources, extract high-signal candidates, and retain them into the c
 | `--hindsight-url <url>` | Override Hindsight base URL |
 | `--api-key <key>` | Hindsight API key (or set env vars above) |
 | `--async` | Submit retain asynchronously to Hindsight |
+| `-y, --yes` | Skip the plan confirmation and every yes/no prompt; never retries failed sections |
 | `--judge <id>` | `off`, `heuristic` (default), or `jev` (hosted TypeSafe, optional; needs `ORTO_TYPESAFE_API_KEY`) |
 | `--confidence <n>` | Minimum confidence to apply a Jev decision (default `0.8`; see [jev.md](./jev.md)) |
 | `--budget <n>` | With `--judge jev`, retain the top N ranked candidates this run. The rest stay pending. Dry-run prints the queue and a cutoff |
@@ -284,7 +285,7 @@ Retain operator-selected durable markdown into the configured bank, on an ongoin
 | `--dry-run` | Print `known` / `new` / `changed` / `unchanged` bucket counts (zeros explicit) and suggested next commands; no API calls |
 | `--force` | Re-store selected sources even when their content hash is unchanged |
 | `--async` | Submit retain asynchronously to Hindsight |
-| `-y, --yes` | Store changed known files only; print and skip new files rather than adopting them |
+| `-y, --yes` | Store changed known files only; print and skip new files rather than adopting them. Also answers yes to the plan confirmation and skips every retry prompt |
 | `--files <list>` | Comma-separated paths to store exactly (must pass the scanner/denylist); persists them onto `store.allowlist` |
 | `--add-files <list>` | Comma-separated paths to add to `store.allowlist` only; never retains |
 | `--propose-adopt` | With `--judge jev`, print new durable files that belong on the allowlist. Does not retain or change the allowlist |
@@ -295,6 +296,18 @@ Retain operator-selected durable markdown into the configured bank, on an ongoin
 | `--judge <id>` | `off`, `heuristic` (default), or `jev` (hosted TypeSafe, optional) |
 | `--confidence <n>` | Minimum confidence to apply a Jev decision (default `0.8`) |
 | `--strict` | With `--judge jev`, fail on TypeSafe errors instead of falling back to heuristics |
+
+### Progress, prompts, and exit code (`store` and `seed`)
+
+Before retaining, the plan lists the files and sections to retain and a rough duration (about 75s per section, assuming a local extraction model). Each section then prints `[n/total] pct done <document_id> (<memories> memories, <seconds>s)`, with `~<time> left` from the running average once the first section completes. `--async` prints the same lines per section, with the seconds measured per file (one operation per file). A closing summary lists sections retained, memories created, thin sections re-stored or left as gaps, and failed sections by id.
+
+When stdin and stdout are both TTYs and `--yes` is not set, three yes/no questions are asked (answer `y` or `n`; blank means no):
+
+- `Proceed? [y/N]` after the plan, before any retain call
+- `Retry the N failed section(s) now? [y/N]` after the run, retrying only the failed sections
+- `N thin section(s) are still stored as a single memory. Try them once more? [y/N]` when gaps remain after the automatic retries
+
+Without a TTY, or with `--yes`, nothing is asked and nothing is retried automatically. The command exits non-zero when any section is still failed at the end, or when retains were attempted and none were stored. Declining the plan is not a failure.
 
 Selection when neither `--yes` nor `--files` is given: in an interactive terminal, `store` prompts a multi-select over new files (changed known files are included by default); otherwise it behaves like `--yes` and never silently adopts new files.
 
