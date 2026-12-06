@@ -46,6 +46,7 @@ export interface MentalModelCommandOptions {
   tagsMatch?: string;
   maxTokens?: number;
   refreshAfterConsolidation?: boolean;
+  excludeMentalModels?: boolean;
   mode?: string;
   detail?: string;
   source?: "memories" | "mental_models";
@@ -211,7 +212,10 @@ async function createModel(
     source_query: sourceQuery,
     ...(options.tags !== undefined ? { tags: parseTagList(options.tags) } : {}),
     ...(options.maxTokens !== undefined ? { max_tokens: options.maxTokens } : {}),
-    trigger: buildTrigger(options),
+    trigger: buildTrigger({
+      ...options,
+      excludeMentalModels: options.excludeMentalModels ?? true,
+    }),
   };
 
   if (options.dryRun) {
@@ -233,6 +237,9 @@ async function createModel(
       trigger: {
         refresh_after_consolidation:
           body.trigger.refresh_after_consolidation ?? false,
+        ...(body.trigger.exclude_mental_models !== undefined
+          ? { exclude_mental_models: body.trigger.exclude_mental_models }
+          : {}),
         ...(body.trigger.tags_match !== undefined
           ? { tags_match: body.trigger.tags_match as MentalModelTagsMatch }
           : {}),
@@ -396,6 +403,9 @@ function buildTrigger(
   if (options.refreshAfterConsolidation !== undefined) {
     trigger.refresh_after_consolidation = options.refreshAfterConsolidation;
   }
+  if (options.excludeMentalModels !== undefined) {
+    trigger.exclude_mental_models = options.excludeMentalModels;
+  }
   if (options.tagsMatch !== undefined) {
     trigger.tags_match = options.tagsMatch;
   }
@@ -472,6 +482,9 @@ function recordToTemplateModel(
     trigger: {
       refresh_after_consolidation:
         trigger.refresh_after_consolidation ?? false,
+      ...(typeof trigger.exclude_mental_models === "boolean"
+        ? { exclude_mental_models: trigger.exclude_mental_models }
+        : {}),
       ...(trigger.tags_match !== undefined
         ? { tags_match: trigger.tags_match as MentalModelTagsMatch }
         : {}),

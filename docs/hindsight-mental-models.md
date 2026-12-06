@@ -24,6 +24,7 @@ Same isolation rules as the rest of the bank, applied to synthesized knowledge: 
 - A **tagged** model defaults to `all_strict` for refresh: a memory must carry **every** tag on the model.
 - Untagged memories are excluded when the model has tags.
 - Multi-tag models whose memories are tagged narrowly (one topic each) often refresh **empty** unless you set `trigger.tags_match` to `any` (or use `tag_groups`).
+- Hindsight defaults `trigger.exclude_mental_models` to `false`, which lets a refresh read other mental models and stop before querying facts or observations. Orto sets `trigger.exclude_mental_models: true` by default on starter templates, `mental-model create`, and `mental-model propose --apply` so refreshes ground in real facts and observations. Pass `--no-exclude-mental-models` on `create` or `update` when a meta-model intentionally synthesizes across other mental models.
 - `GET …/tags?source=mental_models` lists tags on models; `source=memories` (default) lists tags on memories: different tag spaces.
 
 Orto must keep **seed retain tags** and **mental model tags** coherent, or first refresh will fail silently into empty content.
@@ -169,6 +170,7 @@ Keep provider logic out of commands. Do not invent a Mem0 mental-model API; if a
 2. Template write-back: **`--save-template` only** (not always).
 3. First content: explicit `mental-model refresh` and/or `seed --refresh-mental-models`; never auto-refresh on apply.
 4. Default refresh presets: auto for `project-context` / `architecture-decisions`; manual for `coding-standards`.
+5. Default grounding: `trigger.exclude_mental_models: true` on generated, created, and proposed models so refreshes read facts and observations instead of echoing other mental models (`--no-exclude-mental-models` opts out).
 
 ---
 

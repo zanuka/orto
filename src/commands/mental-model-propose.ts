@@ -180,6 +180,7 @@ export async function runMentalModelPropose(
           max_tokens: spec.maxTokens,
           trigger: {
             refresh_after_consolidation: spec.refreshAfterConsolidation,
+            exclude_mental_models: true,
           },
         };
 
@@ -208,6 +209,7 @@ export async function runMentalModelPropose(
             tags: spec.tags,
             trigger: {
               refresh_after_consolidation: spec.refreshAfterConsolidation,
+              exclude_mental_models: true,
             },
           });
           templateUpdated = true;

@@ -117,6 +117,7 @@ export interface DirectiveRecord {
 
 export interface MentalModelTriggerPayload {
   refresh_after_consolidation?: boolean;
+  exclude_mental_models?: boolean;
   tags_match?: string;
   mode?: string;
   min_refresh_interval_seconds?: number;
