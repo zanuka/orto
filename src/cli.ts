@@ -425,6 +425,10 @@ async function main(): Promise<void> {
       "--refresh-after-consolidation",
       "Auto-refresh after observation consolidation",
     )
+    .option(
+      "--no-exclude-mental-models",
+      "Allow reflect to read other mental models during refresh",
+    )
     .option("--mode <mode>", "Refresh mode: full or delta")
     .option(
       "--save-template",
@@ -442,6 +446,7 @@ async function main(): Promise<void> {
         tagsMatch?: string;
         maxTokens?: number;
         refreshAfterConsolidation?: boolean;
+        excludeMentalModels?: boolean;
         mode?: string;
         saveTemplate?: boolean;
         hindsightUrl?: string;
@@ -453,6 +458,7 @@ async function main(): Promise<void> {
           name: opts.name,
           sourceQuery: opts.sourceQuery,
           refreshAfterConsolidation: Boolean(opts.refreshAfterConsolidation),
+          excludeMentalModels: opts.excludeMentalModels ?? true,
           saveTemplate: Boolean(opts.saveTemplate),
           ...(opts.id !== undefined ? { id: opts.id } : {}),
           ...(opts.tags !== undefined ? { tags: opts.tags } : {}),
@@ -487,6 +493,14 @@ async function main(): Promise<void> {
       "--refresh-after-consolidation",
       "Enable auto-refresh after consolidation",
     )
+    .option(
+      "--exclude-mental-models",
+      "Exclude other mental models during refresh (ground in facts/observations)",
+    )
+    .option(
+      "--no-exclude-mental-models",
+      "Allow reflect to read other mental models during refresh",
+    )
     .option("--mode <mode>", "Refresh mode: full or delta")
     .option(
       "--save-template",
@@ -505,6 +519,7 @@ async function main(): Promise<void> {
           tagsMatch?: string;
           maxTokens?: number;
           refreshAfterConsolidation?: boolean;
+          excludeMentalModels?: boolean;
           mode?: string;
           saveTemplate?: boolean;
           hindsightUrl?: string;
@@ -529,6 +544,9 @@ async function main(): Promise<void> {
             : {}),
           ...(opts.refreshAfterConsolidation
             ? { refreshAfterConsolidation: true }
+            : {}),
+          ...(opts.excludeMentalModels !== undefined
+            ? { excludeMentalModels: opts.excludeMentalModels }
             : {}),
           ...(opts.mode !== undefined ? { mode: opts.mode } : {}),
           ...(opts.hindsightUrl !== undefined

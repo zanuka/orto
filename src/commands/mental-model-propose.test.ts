@@ -187,14 +187,23 @@ describe("runMentalModelPropose", () => {
         id: "module-boundaries",
         name: "Module Boundaries",
         tags: ["knowledge:architecture"],
+        trigger: expect.objectContaining({
+          exclude_mental_models: true,
+        }),
       }),
     );
     const template = JSON.parse(
       await readFile(join(root, ".orto", "hindsight", "bank-template.json"), "utf8"),
-    ) as { mental_models: Array<{ id: string }> };
-    expect(template.mental_models.some((model) => model.id === "module-boundaries")).toBe(
-      true,
+    ) as {
+      mental_models: Array<{
+        id: string;
+        trigger?: { exclude_mental_models?: boolean };
+      }>;
+    };
+    const savedModel = template.mental_models.find(
+      (model) => model.id === "module-boundaries",
     );
+    expect(savedModel?.trigger?.exclude_mental_models).toBe(true);
   });
 
   it("applies all proposals with --yes without prompting", async () => {

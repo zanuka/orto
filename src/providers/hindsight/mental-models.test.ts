@@ -16,6 +16,9 @@ describe("mental model starters", () => {
     expect(
       byId.get("coding-standards")?.trigger.refresh_after_consolidation,
     ).toBe(false);
+    expect(models.every((m) => m.trigger.exclude_mental_models === true)).toBe(
+      true,
+    );
   });
 
   it("maps topic tags with any match for multi-tag starters", () => {

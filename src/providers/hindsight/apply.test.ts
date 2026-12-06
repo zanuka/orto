@@ -147,7 +147,7 @@ describe("applyBankTemplate", () => {
     });
     expect(architectureCreate?.body).toMatchObject({
       tags: ["knowledge:architecture", "knowledge:decision"],
-      trigger: { tags_match: "any" },
+      trigger: { tags_match: "any", exclude_mental_models: true },
     });
     expect(result.steps.every((s) => s.action === "create" || s.action === "update")).toBe(
       true,
@@ -237,6 +237,7 @@ describe("applyBankTemplate", () => {
       tags: ["knowledge:architecture", "knowledge:decision"],
       trigger: {
         refresh_after_consolidation: true,
+        exclude_mental_models: true,
         tags_match: "any",
       },
     });

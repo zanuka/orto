@@ -126,6 +126,7 @@ export function buildStarterMentalModels(input: {
         refreshPolicy,
         spec.defaultRefresh,
       ),
+      exclude_mental_models: true,
       ...(tagsMatch !== undefined ? { tags_match: tagsMatch } : {}),
     };
     models.push({
