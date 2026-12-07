@@ -408,6 +408,7 @@ Defaults: container `hindsight`, API `8888`, UI `9999`, volume `hindsight-data`.
 | `orto mcp --write-agents` | Idempotent AGENTS.md section (HTML comment markers) |
 | `orto mcp --write-cursor-rules` | `.cursor/rules/hindsight-bank.mdc` (`alwaysApply`) |
 | `orto mcp --harness firstmate --write-firstmate` | Install Firstmate's on-demand `project-bank` skill under `$FM_HOME/.agents/skills/project-bank/` and record this project's bank in `$FM_HOME/.orto/projects.json` (prints install steps when `$FM_HOME` is unset; never writes into this repo) |
+| `orto mcp --harness grok` / `--write-grok` | Planned: project `.grok/config.toml` with streamable HTTP ([#163](https://github.com/zanuka/orto/issues/163)). Until then, operators use `grok mcp add --transport http` (see README Grok Build) |
 | `--dry-run` | Preview writes without mutating |
 | `--include-auth` | Add Authorization headers (env placeholders on write) |
 
