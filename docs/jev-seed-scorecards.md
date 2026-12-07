@@ -2,6 +2,8 @@
 
 Evidence for [issue #102](https://github.com/zanuka/orto/issues/102): is the `orto seed --judge jev` retain set better than the offline heuristic on real repositories?
 
+Org-facing summary of what these tables mean for `--judge jev` (including #103 MCP usefulness): [benchmarks/jev-effectiveness.md](./benchmarks/jev-effectiveness.md). Benchmarks index: [benchmarks/README.md](./benchmarks/README.md).
+
 > **Labels are proposed, not human labels.** An AI agent assigned every `durable`, `noise`, and `unsure` value below. The issue asks for human labels, so each pass or fail is provisional until a person reviews them.
 
 ## Summary

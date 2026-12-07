@@ -2,7 +2,7 @@
 
 **Status:** planning / opt-in design  
 **Audience:** Orto operators, SWE team leads, anyone deciding whether to turn on `--judge jev`  
-**Related:** [JEV-0 epic](https://github.com/zanuka/orto/issues/58), [open `jev` issues](https://github.com/zanuka/orto/issues?q=is%3Aissue+is%3Aopen+label%3Ajev), [jev.md](./jev.md) (product rule), [jev-integration.md](./jev-integration.md), [JEV issue pack](./JEV_GITHUB_ISSUES.md), TypeSafe [Introduction](https://docs.typesafe.ai/introduction), [System One](https://docs.typesafe.ai/concepts/system-one), [Models & pricing](https://docs.typesafe.ai/models)  
+**Related:** [JEV-0 epic](https://github.com/zanuka/orto/issues/58), [open `jev` issues](https://github.com/zanuka/orto/issues?q=is%3Aissue+is%3Aopen+label%3Ajev), [jev.md](./jev.md) (product rule), [jev-integration.md](./jev-integration.md), [benchmarks/jev-effectiveness.md](./benchmarks/jev-effectiveness.md) (measured effectiveness), [JEV issue pack](./JEV_GITHUB_ISSUES.md), TypeSafe [Introduction](https://docs.typesafe.ai/introduction), [System One](https://docs.typesafe.ai/concepts/system-one), [Models & pricing](https://docs.typesafe.ai/models)  
 **As of:** 29 September 2026
 
 This report is for end-users of Orto, not a TypeSafe sales brief. Orto stays local-first. Jev is an **opt-in hosted judge**. If you never set a TypeSafe key, you never pay TypeSafe, and the CLI behaves as it does today.
