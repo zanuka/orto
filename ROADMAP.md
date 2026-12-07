@@ -132,7 +132,7 @@ The checklist groups those tickets.
 The [issue index](#jev-issue-index) lists the epic.
 JEV-1 through JEV-35 are done in the checklist (JEV-12, JEV-13, and JEV-22 through JEV-35 helpers included; JEV-27 closed as registry path resolve).
 JEV-1 through JEV-10 and JEV-27 are closed on GitHub.
-Phase 7 follow-ups still open: [#103](https://github.com/zanuka/orto/issues/103) and [#104](https://github.com/zanuka/orto/issues/104).
+Phase 7 follow-up still open: [#104](https://github.com/zanuka/orto/issues/104). [#103](https://github.com/zanuka/orto/issues/103) closed with retain-assist no / propose opt-in (see [docs/benchmarks/jev-effectiveness.md](./docs/benchmarks/jev-effectiveness.md)).
 
 - [x] Product rule: `docs/jev.md` states Jev is a judge, not a backend (opt-in, offline fallback, do-not-build, confidence gate, state budget). ([JEV-1](https://github.com/zanuka/orto/issues/20))
 - [x] Judge port: `Judge` interface (`off` / `heuristic` / `jev`), `--judge` / `--confidence` / `--strict` on seed/store/prune, TypeSafe HTTP client with offline fallback. Missing key with `--judge jev` is a hard error; network/429/5xx fall back to heuristics unless `--strict`. Default path makes no TypeSafe calls. ([JEV-2](https://github.com/zanuka/orto/issues/21))
@@ -170,7 +170,7 @@ Phase 7 follow-ups still open: [#103](https://github.com/zanuka/orto/issues/103)
 - [x] Heuristic eval: `pnpm test` and `pnpm eval:judge` score a human-labeled keep/skip/kind fixture with recorded Jev answers and no API key. `ORTO_EVAL_JUDGE_LIVE=1 pnpm eval:judge` is the optional live job. Disagreements are heuristic tweaks. Jev is the yardstick, not a runtime requirement. A security heading with a real standard is kept. Changelog, install, and quick-start headings stay skipped. ([JEV-34](https://github.com/zanuka/orto/issues/48))
 - [x] Bank drift: `orto status` samples at most 50 memories (default 20, one document list page) and prints `supported / sampled` plus a date. With the judge off, support means the source file is still present. With `--judge jev`, support means a confident `still_supported_by_repo`. `orto audit` prints the same summary for its document sample and stores it on the plan. ([JEV-35](https://github.com/zanuka/orto/issues/49))
 - [x] Jev seed scorecards across doc, ADR, and API-contract repos: five dry-run scenarios recorded in [docs/jev-seed-scorecards.md](./docs/jev-seed-scorecards.md). Jev-alone at default confidence 0.80 fails every scenario on durable recall (precision held; misses are low-confidence `review` / skip). Follow-ups are confidence / needed-set proof ([#103](https://github.com/zanuka/orto/issues/103)) and a cheaper keep-and-connect control plane ([#104](https://github.com/zanuka/orto/issues/104)). ([#102](https://github.com/zanuka/orto/issues/102))
-- [ ] Prove whether Jev picks facts that improve MCP answers (needed-set approval, confidence / variant decisions from the scorecards). ([#103](https://github.com/zanuka/orto/issues/103))
+- [x] Prove whether Jev picks facts that improve MCP answers: needed-set approved; Phase 1 offline variants posted; no retain variant cleared the >=20% noise bar so Phase 2 live MCP A/B was not run; closing note is retain assist **no**, mental-model propose **opt-in yes**; public summary in [docs/benchmarks/jev-effectiveness.md](./docs/benchmarks/jev-effectiveness.md) (operator log [docs/jev-103-phase0-findings.md](./docs/jev-103-phase0-findings.md)). ([#103](https://github.com/zanuka/orto/issues/103))
 - [ ] Make keep-and-connect seed decisions cheaper, explicit, and measurable (borderline / `code-keep` / `code-skip` control plane). ([#104](https://github.com/zanuka/orto/issues/104))
 
 Deferred (still tracked under the Jev epic; land with later phases):
@@ -184,9 +184,10 @@ Deferred (still tracked under the Jev epic; land with later phases):
 Issue index as of 5 December 2026.
 JEV-1 through JEV-35 are done in the checklist (JEV-12, JEV-13, and JEV-22 through JEV-35 helpers included; JEV-27 closed as registry path resolve, Choice `project` not shipped). JEV-32 (bank route) landed before JEV-31 (destination kind).
 JEV-1 through JEV-10 and JEV-27 are closed on GitHub.
-Open [`jev`-labeled issues](https://github.com/zanuka/orto/issues?q=is%3Aissue+is%3Aopen+label%3Ajev) plus Phase 7 follow-ups [#103](https://github.com/zanuka/orto/issues/103) and [#104](https://github.com/zanuka/orto/issues/104) remain.
+Open [`jev`-labeled issues](https://github.com/zanuka/orto/issues?q=is%3Aissue+is%3Aopen+label%3Ajev) plus Phase 7 follow-up [#104](https://github.com/zanuka/orto/issues/104) remain.
 Closed duplicate epic [#19](https://github.com/zanuka/orto/issues/19) is superseded by [#58](https://github.com/zanuka/orto/issues/58).
-Scorecard evidence for [#102](https://github.com/zanuka/orto/issues/102) is closed; that work feeds #103 and #104.
+Scorecard evidence for [#102](https://github.com/zanuka/orto/issues/102) is closed.
+MCP usefulness for [#103](https://github.com/zanuka/orto/issues/103) is closed (retain assist no; propose opt-in; see [docs/benchmarks/jev-effectiveness.md](./docs/benchmarks/jev-effectiveness.md)). That work feeds [#104](https://github.com/zanuka/orto/issues/104).
 
 | ID | Issue | Title |
 |----|-------|-------|

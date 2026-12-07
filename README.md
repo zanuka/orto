@@ -581,6 +581,8 @@ pnpm orto mcp --hindsight-url http://127.0.0.1:8888 --include-auth
 - [CLI commands](./docs/orto-cli-commands.md): full `orto` command and flag reference (`init`, `configure`, `seed`, `store`, `mental-model`, `prune`, `mcp`, `docker`)
 - [Why Orto](./docs/why-orto.md): what the CLI adds over default Hindsight, and what `--judge jev` adds on top
 - [Jev product rule](./docs/jev.md): Jev is a judge, not a backend (opt-in, do-not-build, confidence gate)
+- [Jev effectiveness benchmarks](./docs/benchmarks/jev-effectiveness.md): measured when `--judge jev` helps (and when it does not)
+- [Jev seed scorecards](./docs/jev-seed-scorecards.md): dry-run retain precision/recall across five repos
 - [Jev diagrams](./docs/jev-diagrams.md): how Jev enhances store of new data and updates to changed content
 - [Jev integration](./docs/jev-integration.md): opt-in judge. The seed relevance gate is available. Prune annotation is still planned.
 - [Sync strategy](./docs/orto-sync-strategy.md): why Orto uses curated retain instead of markdown file upload

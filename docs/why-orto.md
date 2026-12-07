@@ -104,5 +104,6 @@ No key / no `--judge jev` → today’s heuristic path, zero TypeSafe calls. Jev
 
 - [company-brain.md](./company-brain.md) — positioning for SWE teams
 - [jev-integration.md](../jev-integration.md) — job split and flow
-- [jev-benefits-and-costs.md](./jev-benefits-and-costs.md) — cost model and opt-in contract
+- [jev-benefits-and-costs.md](./jev-benefits-and-costs.md): cost model and opt-in contract
+- [benchmarks/jev-effectiveness.md](./benchmarks/jev-effectiveness.md): measured when `--judge jev` helps (and when it does not)
 - Hindsight 0.10.1 TypeSafe reranker docs (recall-only; complementary to Orto’s pre-retain gate)
