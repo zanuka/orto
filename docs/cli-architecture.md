@@ -437,6 +437,7 @@ node dist/cli.js --help
 - Single provider path: Hindsight first
 - Single bank per project config (multi-bank CLI is later; one Docker server can already host many banks)
 - Optional Jev judgment layer (Phase 7): seed relevance gate, knowledge-kind taxonomy, the contradiction check, the secret / personal-data second pass, and citation support are shipped. Prune annotation is not wired yet
+- External durable sources (Notion, Confluence, Google Docs) are explored but not implemented: import-first MCP client path documented in [external sources](./external-sources.md); build starts at [#107](https://github.com/zanuka/orto/issues/107)
 
 ## Related docs
 
@@ -447,6 +448,8 @@ node dist/cli.js --help
 - [Phase 4 dogfood gaps](./phase-4-dogfood-gaps.md): Strumentario multi-repo / template apply / shareable config lessons
 - [Phase 5 dogfood gaps](./phase-5-dogfood-gaps.md): zanuka-web `store` ops path; bank-doc list/delete parity
 - [Sensitive data](./sensitive-data.md): allowlist/denylist so secrets and noise stay out of banks
+- [Coding-agent bridge](./coding-agent-bridge.md): prompt-only store handoff and queue-until-quiet
+- [External sources](./external-sources.md): MCP-backed Notion / Confluence / Google Docs explore (#106)
 - [AGENTS.md](../AGENTS.md): principles for humans and agents
 - [ROADMAP.md](../ROADMAP.md): phased plan
 - [CONTRIBUTING.md](../CONTRIBUTING.md): PR / setup conventions
