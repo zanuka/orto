@@ -463,7 +463,9 @@ That Cursor-shaped URL config works in Cursor IDE, Claude, and Firstmate, but Gr
 SSE error: Invalid content type, expected "text/event-stream"
 ```
 
-Use Grok's native HTTP transport instead (tracked for `orto mcp` in [#163](https://github.com/zanuka/orto/issues/163)):
+Grok has two surfaces. Track first-class emission in [#163](https://github.com/zanuka/orto/issues/163).
+
+**CLI / Terminal UI** (`grok mcp doctor`):
 
 ```bash
 grok mcp add --scope project --transport http hindsight \
@@ -473,14 +475,47 @@ grok mcp add --scope project --transport http hindsight \
 grok --trust mcp doctor hindsight --json
 ```
 
+**Agents Window** (Customize → MCPs): URL-only `.cursor/mcp.json` often fails with the SSE error above.
+Use the stdio bridge in [`scripts/hindsight-mcp-bridge.sh`](./scripts/hindsight-mcp-bridge.sh) instead:
+
+```bash
+mkdir -p ~/.orto/bin
+cp scripts/hindsight-mcp-bridge.sh ~/.orto/bin/hindsight-mcp-bridge.sh
+chmod +x ~/.orto/bin/hindsight-mcp-bridge.sh
+
+printf 'Authorization: Bearer %s\n' "$ORTO_HINDSIGHT_API_KEY" > ~/.orto/hindsight-mcp-headers
+chmod 600 ~/.orto/hindsight-mcp-headers
+
+npm install -g mcp-remote
+```
+
+Local Agents Window `.cursor/mcp.json` override (do not commit machine paths or API keys):
+
+```json
+{
+  "mcpServers": {
+    "hindsight": {
+      "command": "bash",
+      "args": [
+        "-lc",
+        "exec \"$HOME/.orto/bin/hindsight-mcp-bridge.sh\" \"$@\"",
+        "hindsight-mcp-bridge",
+        "http://localhost:8888/mcp/<bankId>/"
+      ]
+    }
+  }
+}
+```
+
+Then fully quit Grok Build, reopen the project, and enable `hindsight`.
+
 Notes:
 
-- Use `--transport http` (streamable HTTP). Do not use `--transport sse` for `/mcp/<bankId>/`.
-- Grok expands `${ORTO_HINDSIGHT_API_KEY}` (not Cursor's `${env:ORTO_HINDSIGHT_API_KEY}`).
-- Quote the `--header` value in single quotes so your shell does not expand the env var into a literal secret in `.grok/config.toml`.
-- Project `.grok/` is local config (gitignored in this repo). Do not commit API keys.
-- Repo-local MCP needs folder trust: grant trust in the UI, or run with `--trust` / `/hooks-trust`.
-- Keep `.cursor/mcp.json` for Cursor IDE. Prefer `.grok/config.toml` for Grok Build.
+- Use `--transport http` / bridge `--transport http-only`. Do not use SSE for `/mcp/<bankId>/`.
+- Grok CLI expands `${ORTO_HINDSIGHT_API_KEY}` (not Cursor's `${env:ORTO_HINDSIGHT_API_KEY}`).
+- Quote CLI `--header` values in single quotes so the shell does not write a literal secret into `.grok/config.toml`.
+- Project `.grok/` is local (gitignored). Keep API keys in `~/.orto/hindsight-mcp-headers`, not in git.
+- Keep committed `.cursor/mcp.json` as the Cursor URL form from `orto mcp --write`. Use the bash bridge override only for Agents Window.
 - Related env/SSE pitfall notes: [#162](https://github.com/zanuka/orto/issues/162).
 
 ### Hindsight Cloud (opt-in)
