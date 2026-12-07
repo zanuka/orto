@@ -528,13 +528,9 @@ grok --trust mcp doctor hindsight --json
 ```
 
 Grok Build Agents Window only drives `.cursor/mcp.json` and often SSE-fails on Hindsight URL entries.
-Use [`scripts/hindsight-mcp-bridge.sh`](../scripts/hindsight-mcp-bridge.sh): copy it to `~/.orto/bin/`, write `~/.orto/hindsight-mcp-headers` (`Authorization: Bearer <key>`, mode `600`), install `mcp-remote`, and point a local (uncommitted) Agents Window mcp.json at:
-
-```bash
-bash -lc 'exec "$HOME/.orto/bin/hindsight-mcp-bridge.sh" "$@"' -- "http://localhost:8888/mcp/<bankId>/"
-```
-
-See the README [Grok Build](../README.md#grok-build) section for the full JSON shape.
+Use a **local** `mcp-remote --transport http-only` bridge with auth in `~/.orto/hindsight-mcp-headers` (mode `600`), not a committed project script.
+Keep committed `.cursor/mcp.json` as the Cursor URL form from `orto mcp --write`.
+Verified recipe and pitfalls: [#163](https://github.com/zanuka/orto/issues/163). Also see README [Grok Build](../README.md#grok-build).
 
 - Prefer `--transport http` / bridge `http-only` for `/mcp/<bankId>/`.
 - Grok CLI expands `${ORTO_HINDSIGHT_API_KEY}` (not `${env:ORTO_HINDSIGHT_API_KEY}`).

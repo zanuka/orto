@@ -243,7 +243,8 @@ Do not commit literal keys.
 ### Grok Build MCP gotcha
 
 Grok CLI should use native HTTP MCP config (`.grok/config.toml` / `grok mcp add --transport http`).
-Grok Build Agents Window is different: URL-only `.cursor/mcp.json` often SSE-fails against Hindsight, so use the stdio bridge in [`scripts/hindsight-mcp-bridge.sh`](../scripts/hindsight-mcp-bridge.sh) with auth in `~/.orto/hindsight-mcp-headers` ([#163](https://github.com/zanuka/orto/issues/163)).
+Grok Build Agents Window is different: URL-only `.cursor/mcp.json` often SSE-fails against Hindsight.
+Use a local `mcp-remote --transport http-only` bridge and `~/.orto/hindsight-mcp-headers` ([#163](https://github.com/zanuka/orto/issues/163)); do not commit project `scripts/` bridges or API keys.
 See the [README Grok Build](../README.md#grok-build) section.
 Keep project `.grok/` and home `~/.orto/*` secrets out of git.
 Committed `.cursor/mcp.json` should stay the Cursor URL form from `orto mcp --write`.
