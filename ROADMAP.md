@@ -49,6 +49,7 @@ High-level phased plan. This is a living document; priorities will shift based o
 - [x] `orto store`: operator-selected, ongoing incremental retain once durable project `.md` already exists on disk (preview first; reuses `seed`'s retain path exactly, no second implementation)
 - [x] Coding-agent bridge: prompt-only `store --propose-from-paths` handoff, quiet-window deferred store queue under `.orto/local/store-queue.json`, `--queue` / `--drain-queue`, and shared watcher enqueue onto the same queue ([#105](https://github.com/zanuka/orto/issues/105); see [docs/coding-agent-bridge.md](./docs/coding-agent-bridge.md))
 - [x] Firstmate dogfood: on-demand `project-bank` skill (`orto mcp --harness firstmate --write-firstmate`) appends a recall-only bank card to the ship brief before a crewmate spawn; crewmates recall, they never seed or store
+- [ ] Grok Build harness for `orto mcp`: `--harness grok`, `--write-grok` into project `.grok/config.toml`, streamable HTTP + `${ORTO_HINDSIGHT_API_KEY}` headers, folder-trust / gitignore notes ([#163](https://github.com/zanuka/orto/issues/163); related Cursor GUI env/SSE pitfall [#162](https://github.com/zanuka/orto/issues/162))
 
 **Goal:** End-to-end path from repo → configured bank → agent that actually uses it.
 

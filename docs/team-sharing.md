@@ -41,7 +41,7 @@ Team sharing adds an explicit **deployment profile** and shareable artifacts so 
 | `.orto/config.json` | Yes | Portable project identity (`bankId`, optional `deploymentProfile`) |
 | `.orto/share.json` | Yes | Deployment profile + non-secret base URL strategy |
 | `.orto/hindsight/bank-template.json` | Yes | Mission, directives, mental-model declarations |
-| Agent wiring (`.cursor/mcp.json`, rules, `AGENTS.md` section) | Often yes | Points agents at the bank |
+| Agent wiring (`.cursor/mcp.json`, rules, `AGENTS.md` section; Grok `.grok/` stays local) | Often yes (not `.grok/`) | Points agents at the bank |
 | `.orto/local/` (seed manifest, tombstones) | **No** | Machine-local incremental state |
 | API keys / OAuth tokens | **No** | Env vars or secret channel only |
 
@@ -230,14 +230,22 @@ orto mcp --check
 orto mcp --check --include-auth
 ```
 
-### Cursor auth gotcha
+### Cursor / desktop auth gotcha
 
-`ORTO_HINDSIGHT_API_KEY` / `HINDSIGHT_API_KEY` must be visible to the **Cursor process**, not only an integrated terminal.
+`ORTO_HINDSIGHT_API_KEY` / `HINDSIGHT_API_KEY` must be visible to the **IDE process**, not only an integrated terminal.
 Missing or empty env often shows up as MCP `401 Invalid API key`.
-Set the var in your login shell / desktop environment, restart Cursor, then reload MCP servers.
+In Cursor / Grok Build that can also appear as `SSE error: Invalid content type, expected "text/event-stream"` ([#162](https://github.com/zanuka/orto/issues/162)).
+Set the var in your login shell / desktop environment (on macOS, `launchctl setenv` if Dock-launched apps miss `.zshrc`), restart the app, then reload MCP servers.
 
-Written MCP configs use env placeholders (for example `Bearer ${env:ORTO_HINDSIGHT_API_KEY}`).
+Written MCP configs use env placeholders (for example Cursor `Bearer ${env:ORTO_HINDSIGHT_API_KEY}`).
 Do not commit literal keys.
+
+### Grok Build MCP gotcha
+
+Grok Build should use native HTTP MCP config (`.grok/config.toml` / `grok mcp add --transport http`), not Cursor `.cursor/mcp.json` alone.
+Orto does not emit that harness yet ([#163](https://github.com/zanuka/orto/issues/163)).
+Until then, see the Grok Build section in the [README](../README.md#grok-build) and `orto mcp` notes in [orto-cli-commands.md](./orto-cli-commands.md#orto-mcp).
+Keep project `.grok/` gitignored so local headers never land in the repo.
 
 ---
 
@@ -306,6 +314,7 @@ Use OAuth as an alternate for personal exploration.
 - [ ] Maintainer ran `bank apply` then `seed` (or teammates can apply + seed against a shared host)
 - [ ] `orto mcp` emits bank-scoped server names (`hindsight-<bankId>`)
 - [ ] Cursor (or other harness) has the key in the **process** environment
+- [ ] Grok Build uses native HTTP MCP (`grok mcp add --transport http` / future `--write-grok`; see [#163](https://github.com/zanuka/orto/issues/163))
 - [ ] Multi-root workspaces show one MCP connection per bank
 - [ ] Cloud users skip `orto docker` and use Cloud keys / org invites
 

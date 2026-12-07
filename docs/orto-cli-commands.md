@@ -512,6 +512,26 @@ Emission follows the active deployment profile from `orto share` / `config.deplo
 Single-bank MCP URL shape: `{base}/mcp/<bankId>/` (Cloud: `https://api.hindsight.vectorize.io/mcp/<bankId>/`).
 
 Cursor must see `ORTO_HINDSIGHT_API_KEY` / `HINDSIGHT_API_KEY` in the **Cursor process** environment (login shell / desktop env), not only an integrated terminal.
+On macOS, a key set only in `.zshrc` may be missing from Dock/Spotlight-launched apps; `launchctl setenv ORTO_HINDSIGHT_API_KEY "$ORTO_HINDSIGHT_API_KEY"` then a full app restart fixes that ([#162](https://github.com/zanuka/orto/issues/162)).
+A JSON `401 Invalid API key` from Hindsight can surface in the IDE as `SSE error: Invalid content type, expected "text/event-stream"`.
+
+#### Grok Build (until `orto mcp --write-grok` ships)
+
+Grok Build should use native project config, not Cursor `.cursor/mcp.json` alone ([#163](https://github.com/zanuka/orto/issues/163)):
+
+```bash
+grok mcp add --scope project --transport http hindsight \
+  "http://localhost:8888/mcp/<bankId>/" \
+  --header 'Authorization: Bearer ${ORTO_HINDSIGHT_API_KEY}'
+
+grok --trust mcp doctor hindsight --json
+```
+
+- Prefer `--transport http` for `/mcp/<bankId>/`.
+- Grok expands `${ORTO_HINDSIGHT_API_KEY}` (not `${env:ORTO_HINDSIGHT_API_KEY}`).
+- Single-quote the header so the shell does not write a literal key into `.grok/config.toml`.
+- Keep `.grok/` out of git (local harness config / secrets).
+- Repo-local MCP needs folder trust (`--trust` / `/hooks-trust`, or a UI grant).
 
 `--harness firstmate` still prints a `cd` into the Firstmate home followed by a `claude mcp add --transport http …` command wired to this project's single-bank Hindsight URL. The wiring itself stays captain-only (do not wire scouts or ships) and is never written into this product repo. `--write-firstmate` adds one more write path alongside that: the on-demand `project-bank` skill (see [Firstmate `project-bank` skill](../docs/firstmate/project-bank/SKILL.md)), plus the project-to-bank map Firstmate reads before a crewmate spawn. That skill is on-demand, not an always-on persona, and a crewmate that reads its bank card recalls from Hindsight only: it does not seed or store.
 

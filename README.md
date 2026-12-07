@@ -34,7 +34,7 @@ See the [Vision in STRATEGY.md](./STRATEGY.md#vision).
 
 ## One memory across your agents
 
-Most developers switch between several agents in a day: Claude Code in the terminal, Cursor in the editor, Codex or Pi for a second opinion, and Firstmate supervising workers across projects.
+Most developers switch between several agents in a day: Claude Code in the terminal, Cursor or Grok Build in the editor, Codex or Pi for a second opinion, and Firstmate supervising workers across projects.
 Each session starts cold, and each tool keeps its own memory, if any, in its own format.
 Hindsight is one shared memory server.
 Orto fills a project bank on it with the knowledge every agent should trust: reviewed docs, ADRs, standards, and the decisions behind them.
@@ -454,6 +454,35 @@ Once connected, Claude Code uses the same Hindsight MCP tools as other agents (`
 See [Hindsight MCP tools (any agent)](#hindsight-mcp-tools-any-agent) above.
 Ask Claude Code to recall project context after restart; it should call those tools when the server is configured.
 
+### Grok Build
+
+Grok Build should not rely on project `.cursor/mcp.json` alone.
+That Cursor-shaped URL config works in Cursor IDE, Claude, and Firstmate, but Grok Build's Agents Window can fail with:
+
+```text
+SSE error: Invalid content type, expected "text/event-stream"
+```
+
+Use Grok's native HTTP transport instead (tracked for `orto mcp` in [#163](https://github.com/zanuka/orto/issues/163)):
+
+```bash
+grok mcp add --scope project --transport http hindsight \
+  "http://localhost:8888/mcp/<bankId>/" \
+  --header 'Authorization: Bearer ${ORTO_HINDSIGHT_API_KEY}'
+
+grok --trust mcp doctor hindsight --json
+```
+
+Notes:
+
+- Use `--transport http` (streamable HTTP). Do not use `--transport sse` for `/mcp/<bankId>/`.
+- Grok expands `${ORTO_HINDSIGHT_API_KEY}` (not Cursor's `${env:ORTO_HINDSIGHT_API_KEY}`).
+- Quote the `--header` value in single quotes so your shell does not expand the env var into a literal secret in `.grok/config.toml`.
+- Project `.grok/` is local config (gitignored in this repo). Do not commit API keys.
+- Repo-local MCP needs folder trust: grant trust in the UI, or run with `--trust` / `/hooks-trust`.
+- Keep `.cursor/mcp.json` for Cursor IDE. Prefer `.grok/config.toml` for Grok Build.
+- Related env/SSE pitfall notes: [#162](https://github.com/zanuka/orto/issues/162).
+
 ### Hindsight Cloud (opt-in)
 
 Skip local Docker and point Orto at [Hindsight Cloud](https://docs.hindsight.vectorize.io/): same `configure` / `seed` / `mcp` commands, managed API at `https://api.hindsight.vectorize.io`. Create an org and API key in the [Cloud console](https://ui.hindsight.vectorize.io); free credits and a short course are on [Hindsight Academy](https://learn.hindsight.vectorize.io/).
@@ -550,8 +579,8 @@ By default `mcp` **prints** ready-to-paste configs. It does not detect your IDE:
 
 | Flag | What it does |
 |------|----------------|
-| *(none)* | Print snippets for Cursor, Claude Code, Claude Desktop, Roo, Codex, Pi, and Kiro |
-| `--harness <list>` | Limit output: `cursor`, `claude-code`, `claude-desktop`, `roo`, `codex`, `pi`, `kiro`, `firstmate`, or `all` (comma-separated) |
+| *(none)* | Print snippets for Cursor, Claude Code, Claude Desktop, Roo, Codex, Pi, Kiro, and Firstmate |
+| `--harness <list>` | Limit output: `cursor`, `claude-code`, `claude-desktop`, `roo`, `codex`, `pi`, `kiro`, `firstmate`, or `all` (comma-separated). Grok Build native emission is tracked in [#163](https://github.com/zanuka/orto/issues/163) |
 | `--write` | Write/merge project `.cursor/mcp.json` |
 | `--write-roo` | Write/merge project `.roo/mcp.json` (`type: streamable-http`) |
 | `--write-kiro` | Write/merge project `.kiro/settings/mcp.json` |
