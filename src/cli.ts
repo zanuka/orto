@@ -26,6 +26,7 @@ import { printDocsListResult, runDocsList } from "./commands/docs.js";
 import { runStatusCommand } from "./commands/status.js";
 import {
   addJudgeCliOptions,
+  addSeedJudgeAblationOptions,
   judgeOptionsFromCli,
 } from "./judge/cli.js";
 import { createJudge, parseBudget, parseExtractionAggressiveness } from "./judge/index.js";
@@ -295,36 +296,38 @@ async function main(): Promise<void> {
       },
     );
 
-  addJudgeCliOptions(
-    program
-      .command("seed")
-      .description("Retain durable knowledge into the configured bank")
-      .option(
-        "--dry-run",
-        "Preview extracted candidates without retaining. With --judge jev, may recall observation summaries (read-only)",
-      )
-      .option("--force", "Re-seed even when source content is unchanged")
-      .option(
-        "--refresh-mental-models",
-        "After retain, refresh declared mental models (opt-in; may overlap refresh_after_consolidation)",
-      )
-      .option(
-        "--hindsight-url <url>",
-        "Hindsight base URL (default: config, ORTO_HINDSIGHT_URL, or http://localhost:8888)",
-      )
-      .option(
-        "--api-key <key>",
-        "Hindsight API key (or set ORTO_HINDSIGHT_API_KEY / HINDSIGHT_API_KEY)",
-      )
-      .option("--async", "Submit retain asynchronously to Hindsight")
-      .option(
-        "-y, --yes",
-        "Skip the plan confirmation and every yes/no prompt (never retries failed sections)",
-      )
-      .option(
-        "--budget <n>",
-        "With --judge jev, retain the top N ranked candidates this run. The rest stay pending",
-      ),
+  addSeedJudgeAblationOptions(
+    addJudgeCliOptions(
+      program
+        .command("seed")
+        .description("Retain durable knowledge into the configured bank")
+        .option(
+          "--dry-run",
+          "Preview extracted candidates without retaining. With --judge jev, may recall observation summaries (read-only)",
+        )
+        .option("--force", "Re-seed even when source content is unchanged")
+        .option(
+          "--refresh-mental-models",
+          "After retain, refresh declared mental models (opt-in; may overlap refresh_after_consolidation)",
+        )
+        .option(
+          "--hindsight-url <url>",
+          "Hindsight base URL (default: config, ORTO_HINDSIGHT_URL, or http://localhost:8888)",
+        )
+        .option(
+          "--api-key <key>",
+          "Hindsight API key (or set ORTO_HINDSIGHT_API_KEY / HINDSIGHT_API_KEY)",
+        )
+        .option("--async", "Submit retain asynchronously to Hindsight")
+        .option(
+          "-y, --yes",
+          "Skip the plan confirmation and every yes/no prompt (never retries failed sections)",
+        )
+        .option(
+          "--budget <n>",
+          "With --judge jev, retain the top N ranked candidates this run. The rest stay pending",
+        ),
+    ),
   ).action(
     async (opts: {
       dryRun?: boolean;
@@ -338,6 +341,8 @@ async function main(): Promise<void> {
       judge?: string;
       confidence?: string;
       strict?: boolean;
+      noJudgeType?: boolean;
+      noJudgeLink?: boolean;
     }) => {
       const judgeOpts = judgeOptionsFromCli(opts);
       await runSeedCommand({

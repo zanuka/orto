@@ -39,6 +39,43 @@ describe("OrtoConfigSchema", () => {
     expect(parsed.judge?.priorityWeights?.durability).toBe(0.4);
   });
 
+  it("accepts judge.decisions control-plane settings", () => {
+    const parsed = OrtoConfigSchema.parse({
+      version: 1,
+      name: "fixture",
+      provider: "hindsight",
+      bankId: "fixture",
+      root: ".",
+      createdAt: new Date().toISOString(),
+      judge: {
+        decisions: {
+          candidateTopK: 5,
+          relationThreshold: 0.8,
+          maxJudgeCalls: 25,
+          borderlineOnly: true,
+        },
+      },
+    });
+    expect(parsed.judge?.decisions?.candidateTopK).toBe(5);
+    expect(parsed.judge?.decisions?.relationThreshold).toBe(0.8);
+    expect(parsed.judge?.decisions?.maxJudgeCalls).toBe(25);
+    expect(parsed.judge?.decisions?.borderlineOnly).toBe(true);
+  });
+
+  it("rejects candidateTopK above the hard max", () => {
+    expect(() =>
+      OrtoConfigSchema.parse({
+        version: 1,
+        name: "fixture",
+        provider: "hindsight",
+        bankId: "fixture",
+        root: ".",
+        createdAt: new Date().toISOString(),
+        judge: { decisions: { candidateTopK: 9 } },
+      }),
+    ).toThrow();
+  });
+
   it("accepts bankTemplate.extraction overrides", () => {
     const parsed = OrtoConfigSchema.parse({
       version: 1,

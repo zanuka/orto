@@ -312,7 +312,7 @@ describe("judgeSeedRelevance", () => {
       },
     };
 
-    const rows = await judgeSeedRelevance({
+    const { rows } = await judgeSeedRelevance({
       facts: [
         fact({
           id: "orto:docs/adr/0001-local-bank.md#document",
@@ -325,6 +325,7 @@ describe("judgeSeedRelevance", () => {
       judge,
       confidence: 0.8,
       mission: "Hold durable decisions for Fixture.",
+      noJudgeType: true,
     });
 
     expect(calls).toHaveLength(1);
@@ -359,7 +360,7 @@ describe("judgeSeedRelevance", () => {
         return jevResult({ isDurable: 0, isEphemeral: 1, inScope: 0 });
       },
     };
-    const rows = await judgeSeedRelevance({
+    const { rows } = await judgeSeedRelevance({
       facts: [
         fact({
           id: "orto:docs/adr/0002.md#document",
@@ -376,7 +377,8 @@ describe("judgeSeedRelevance", () => {
     expect(rows[0]?.action).toBe("skip");
     expect(rows[0]?.warnSecret).toBe(true);
     expect(rows[0]?.heuristicVsJev).toBe("unjudged");
-    expect(rows[0]?.reason).toMatch(/secret pattern/);
+    expect(rows[0]?.disposition).toBe("code-skip");
+    expect(rows[0]?.reason).toMatch(/secret/i);
     expect(rows[0]?.reason).not.toContain("sk-test-abcdefghijklmnopqrstuvwxyz");
     expect(rows[0]?.reason).not.toContain("MIIEow");
     expect(rows[0]?.reason).not.toContain("BEGIN RSA PRIVATE KEY");
@@ -407,11 +409,12 @@ describe("judgeSeedRelevance", () => {
       title: "Changelog",
       content: CHANGELOG_TEXT,
     });
-    const rows = await judgeSeedRelevance({
+    const { rows } = await judgeSeedRelevance({
       facts: [kept],
       heuristicSkips: [skipped],
       judge,
       confidence: 0.8,
+      noJudgeType: true,
     });
     expect(calls).toBe(1);
     expect(rows.map((row) => [row.fact.id, row.action])).toEqual([
@@ -447,12 +450,13 @@ describe("judgeSeedRelevance", () => {
       title: "Changelog",
       content: CHANGELOG_TEXT,
     });
-    const rows = await judgeSeedRelevance({
+    const { rows } = await judgeSeedRelevance({
       facts: [architecture],
       heuristicSkips: [changelog],
       judge,
       confidence: 0.8,
       mission: "Hold durable decisions.",
+      noJudgeType: true,
     });
     const prepared: PreparedSeed = {
       projectRoot: "/tmp/p",
@@ -502,11 +506,12 @@ describe("judgeSeedRelevance", () => {
       title: "Changelog",
       content: ADR_TEXT,
     });
-    const rows = await judgeSeedRelevance({
+    const { rows } = await judgeSeedRelevance({
       facts: [],
       heuristicSkips: [changelog],
       judge,
       confidence: 0.8,
+      noJudgeType: true,
     });
     const prepared: PreparedSeed = {
       projectRoot: "/tmp/p",
@@ -808,9 +813,9 @@ describe("contradiction check against observations", () => {
     }
   });
 
-  it("does not add a retain item when the relation is unrelated, supports, or extends", () => {
+  it("stamps supports and extends links without creating a second retain item", () => {
     const section = postgresFact();
-    for (const relation of ["unrelated", "supports", "extends"] as const) {
+    for (const relation of ["supports", "extends"] as const) {
       const decision = decideRelevance(
         {
           ...jevResult(durable),
@@ -823,13 +828,64 @@ describe("contradiction check against observations", () => {
         { overlaps: [MYSQL_OBSERVATION] },
       );
       expect(decision.action).toBe("retain");
-      expect(decision.observationLinks).toBeUndefined();
-      const items = toRetainItems([{ ...section, ...decision }]);
+      expect(decision.observationLinks).toEqual([
+        { relation, observationId: "obs-mysql" },
+      ]);
+      const links = decision.observationLinks;
+      if (links === undefined) {
+        throw new Error("expected observation links");
+      }
+      const items = toRetainItems([{ ...section, observationLinks: links }]);
       expect(items).toHaveLength(1);
       expect(items[0]?.document_id).toBe(section.id);
+      expect(items[0]?.metadata[relation]).toBe("obs-mysql");
       expect(items[0]?.metadata.supersedes).toBeUndefined();
       expect(items[0]?.metadata.contradicts).toBeUndefined();
     }
+  });
+
+  it("does not stamp a link when the relation is unrelated", () => {
+    const section = postgresFact();
+    const decision = decideRelevance(
+      {
+        ...jevResult(durable),
+        answers: {
+          ...jevResult(durable).answers,
+          relation: relationAnswer("unrelated", 0.9),
+        },
+      },
+      0.8,
+      { overlaps: [MYSQL_OBSERVATION] },
+    );
+    expect(decision.action).toBe("retain");
+    expect(decision.observationLinks).toBeUndefined();
+    const items = toRetainItems([{ ...section, ...decision }]);
+    expect(items).toHaveLength(1);
+    expect(items[0]?.metadata.supports).toBeUndefined();
+    expect(items[0]?.metadata.extends).toBeUndefined();
+  });
+
+  it("rejects a below-threshold link and still retains without deleting", () => {
+    const decision = decideRelevance(
+      {
+        ...jevResult(durable),
+        answers: {
+          ...jevResult(durable).answers,
+          relation: relationAnswer("supersedes", 0.6),
+        },
+      },
+      0.8,
+      { overlaps: [MYSQL_OBSERVATION], relationThreshold: 0.8 },
+    );
+    expect(decision.action).toBe("retain");
+    expect(decision.observationLinks).toBeUndefined();
+    expect(decision.relation?.choice).toBe("supersedes");
+    const lines = formatRelevanceLines({
+      rows: [{ fact: postgresFact(), heuristicKept: true, ...decision }],
+      confidence: 0.8,
+      dryRun: true,
+    }).join("\n");
+    expect(lines).toContain("below threshold, no link metadata");
   });
 
   it("prints the relation on dry-run and does not describe a delete", () => {
@@ -875,7 +931,7 @@ describe("contradiction check against observations", () => {
       confidence: 0.8,
       dryRun: true,
     }).join("\n");
-    expect(output).toContain("below 0.80, no supersession metadata");
+    expect(output).toContain("below threshold, no link metadata");
     expect(output).not.toContain("The old observation is not deleted.");
   });
 
@@ -907,11 +963,12 @@ describe("contradiction check against observations", () => {
         };
       },
     };
-    const short = await judgeSeedRelevance({
+    const { rows: short } = await judgeSeedRelevance({
       facts: [postgresFact()],
       judge,
       confidence: 0.8,
       overlapsFor: async () => [MYSQL_OBSERVATION],
+      noJudgeType: true,
     });
     expect(calls[0]?.questionIds).toContain("relation");
     expect(calls[0]?.questionIds).not.toContain("conflicts_with_0");
@@ -924,11 +981,12 @@ describe("contradiction check against observations", () => {
       id: `obs-${id}`,
       summary: `We use ${id}.`,
     }));
-    const wide = await judgeSeedRelevance({
+    const { rows: wide } = await judgeSeedRelevance({
       facts: [postgresFact()],
       judge,
       confidence: 0.8,
       overlapsFor: async () => manyOverlaps,
+      noJudgeType: true,
     });
     expect(calls[1]?.questionIds).toEqual(
       expect.arrayContaining([

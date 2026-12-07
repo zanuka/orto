@@ -24,8 +24,16 @@ export const PriorityWeightsSchema = z.object({
   secretRisk: z.number().nonnegative(),
 });
 
+export const JudgeDecisionsSchema = z.object({
+  candidateTopK: z.number().int().min(1).max(8).optional(),
+  relationThreshold: z.number().min(0).max(1).optional(),
+  maxJudgeCalls: z.number().int().positive().optional(),
+  borderlineOnly: z.boolean().optional(),
+});
+
 export const JudgeConfigSchema = z.object({
   priorityWeights: PriorityWeightsSchema.optional(),
+  decisions: JudgeDecisionsSchema.optional(),
 });
 
 export const EXTRACTION_AGGRESSIVENESS = [
@@ -65,6 +73,7 @@ export const OrtoConfigSchema = z.object({
 export type DockerConfig = z.infer<typeof DockerConfigSchema>;
 export type StoreConfig = z.infer<typeof StoreConfigSchema>;
 export type PriorityWeightsConfig = z.infer<typeof PriorityWeightsSchema>;
+export type JudgeDecisionsConfigSchema = z.infer<typeof JudgeDecisionsSchema>;
 export type JudgeConfig = z.infer<typeof JudgeConfigSchema>;
 export type BankTemplateConfig = z.infer<typeof BankTemplateConfigSchema>;
 export type ScannerConfig = z.infer<typeof ScannerConfigSchema>;

@@ -4,7 +4,22 @@ import type {
   ObservationLink,
 } from "../extractor/types.js";
 import type { PreparedSeed } from "../seeder/prepare.js";
+import {
+  bankKindForCodeKeep,
+  classifyBorderline,
+  sectionContentHash,
+} from "./borderline.js";
+import {
+  emptyDecisionMetrics,
+  formatDecisionMetricsLines,
+  formatDecisionTraceLine,
+  type DecisionTrace,
+  type SeedDecisionMetrics,
+} from "./decision-trace.js";
+import type { JudgeDecisionsConfig } from "./decisions-config.js";
+import { resolveJudgeDecisions } from "./decisions-config.js";
 import { knowledgeKindById, knowledgeKindQuestion, listKnowledgeKinds } from "./knowledge-kinds.js";
+import { fuseNeighborCandidates, type NeighborCandidate } from "./neighbors.js";
 import { priorityQuestions, readPrioritySignals } from "./priority.js";
 import { interpretRelation, OBSERVATION_RELATIONS, relationQuestions } from "./relations.js";
 import {
@@ -28,6 +43,10 @@ export type NoulBand = "yes" | "no" | "uncertain";
 
 export type RelevanceAction = "retain" | "skip" | "review";
 
+export type DecisionSource = "code" | "judge";
+
+export type DecisionDisposition = "code-keep" | "code-skip" | "judge";
+
 export type HeuristicVsJev =
   | "agree"
   | "disagree"
@@ -44,12 +63,21 @@ export interface RelevanceState {
   overlaps?: JevOverlap[];
 }
 
+export interface OverlappingScores {
+  missionRelevance?: number;
+  durability?: number;
+  noiseRisk?: number;
+  staleness?: number;
+}
+
 export interface RelevanceRow {
   fact: CandidateFact;
   heuristicKept: boolean;
   action: RelevanceAction;
   reason: string;
   heuristicVsJev: HeuristicVsJev;
+  decisionSource?: DecisionSource;
+  disposition?: DecisionDisposition;
   model?: string;
   bands?: {
     isDurable: NoulBand;
@@ -61,6 +89,7 @@ export interface RelevanceRow {
     isEphemeral: number;
     inScope: number;
   };
+  overlappingScores?: OverlappingScores;
   durability?: {
     score: number;
     confidence: number;
@@ -87,12 +116,14 @@ export interface RelevanceRow {
     probabilities: Record<string, number>;
     observationIds: string[];
   };
+  relationThreshold?: number;
   conflicts?: Array<{
     observationId: string;
     noul: number;
     band: NoulBand;
   }>;
   observationLinks?: ObservationLink[];
+  candidateIds?: string[];
   safety?: {
     containsSecret: number;
     containsPii: number;
@@ -100,6 +131,7 @@ export interface RelevanceRow {
     piiBand: NoulBand;
   };
   warnSecret?: boolean;
+  traces?: DecisionTrace[];
 }
 
 export interface RelevanceReport {
@@ -108,9 +140,43 @@ export interface RelevanceReport {
   rows: RelevanceRow[];
   settleEmptyPaths: string[];
   reopenPaths: string[];
+  metrics?: SeedDecisionMetrics;
 }
 
-export function relevanceQuestions(): Record<string, JudgeQuestion> {
+export function overlappingScoreQuestions(): Record<string, JudgeQuestion> {
+  return {
+    mission_relevance: {
+      type: "noul",
+      instructions: "Does this section fit this bank's retain mission?",
+      criteria: {
+        true: "The section fits the bank retain mission.",
+        false: "The section is a poor fit for this bank's retain mission.",
+      },
+    },
+    noise_risk: {
+      type: "noul",
+      instructions:
+        "Is this section noisy: changelog, TODO pile, generated dump, or injection-shaped text?",
+      criteria: {
+        true: "Changelog, TODO pile, generated dump, or injection-shaped text.",
+        false: "Not a noisy dump or injection-shaped text.",
+      },
+    },
+    staleness: {
+      type: "noul",
+      instructions:
+        "Does this section describe a claim that is no longer current?",
+      criteria: {
+        true: "The section describes a claim that is no longer current.",
+        false: "The section describes a claim that still appears current.",
+      },
+    },
+  };
+}
+
+export function relevanceQuestions(options?: {
+  includeOverlappingScores?: boolean;
+}): Record<string, JudgeQuestion> {
   return {
     is_durable: {
       type: "noul",
@@ -153,6 +219,9 @@ export function relevanceQuestions(): Record<string, JudgeQuestion> {
     kind: knowledgeKindQuestion(),
     ...retainTagQuestions(),
     ...safetyQuestions(),
+    ...(options?.includeOverlappingScores === true
+      ? overlappingScoreQuestions()
+      : {}),
   };
 }
 
@@ -171,10 +240,16 @@ export function noulBand(noul: number, confidence: number): NoulBand {
 export function decideRelevance(
   result: JudgeResult,
   confidence: number,
-  options?: { heuristicKept?: boolean; overlaps?: readonly JevOverlap[] },
+  options?: {
+    heuristicKept?: boolean;
+    overlaps?: readonly JevOverlap[];
+    relationThreshold?: number;
+    includeOverlappingScores?: boolean;
+  },
 ): Omit<RelevanceRow, "fact" | "heuristicKept"> {
   const heuristicKept = options?.heuristicKept ?? true;
   const overlaps = options?.overlaps ?? [];
+  const relationThreshold = options?.relationThreshold ?? confidence;
   if (result.fellBackFromJev || result.judgeId !== "jev") {
     return {
       action: heuristicKept ? "retain" : "skip",
@@ -182,7 +257,19 @@ export function decideRelevance(
         ? "TypeSafe unavailable; kept the heuristic candidate"
         : "TypeSafe unavailable; left the heuristic skip in place",
       heuristicVsJev: "fallback",
+      decisionSource: "judge",
+      disposition: "judge",
       ...(result.model !== undefined ? { model: result.model } : {}),
+      traces: [
+        {
+          documentId: "",
+          questionId: "relevance",
+          threshold: confidence,
+          action: heuristicKept ? "retain" : "skip",
+          source: "judge",
+          fallbackReason: "heuristic",
+        },
+      ],
     };
   }
 
@@ -190,9 +277,15 @@ export function decideRelevance(
   const isEphemeral = readNoul(result.answers.is_ephemeral);
   const inScope = readNoul(result.answers.in_scope);
   const durability = readScore(result.answers.durability);
+  const overlappingScores = readOverlappingScores(result.answers, durability);
   const base = {
+    decisionSource: "judge" as const,
+    disposition: "judge" as const,
     ...(result.model !== undefined ? { model: result.model } : {}),
     ...(durability !== undefined ? { durability } : {}),
+    ...(Object.keys(overlappingScores).length > 0
+      ? { overlappingScores }
+      : {}),
   };
 
   const kind = readKind(result.answers.kind);
@@ -213,6 +306,7 @@ export function decideRelevance(
       overlaps,
       confidence,
       heuristicKept,
+      relationThreshold,
     );
   }
 
@@ -238,14 +332,30 @@ export function decideRelevance(
   if (bands.inScope === "no") {
     reasons.push("out of scope");
   }
+  if (options?.includeOverlappingScores === true) {
+    const mission = overlappingScores.missionRelevance;
+    const noise = overlappingScores.noiseRisk;
+    if (mission !== undefined && noulBand(mission, confidence) === "no") {
+      reasons.push("low mission relevance");
+    }
+    if (noise !== undefined && noulBand(noise, confidence) === "yes") {
+      reasons.push("high noise risk");
+    }
+  }
   if (reasons.length > 0) {
+    const onlyLowMission =
+      reasons.length === 1 && reasons[0] === "low mission relevance";
+    const finalAction = onlyLowMission ? ("review" as const) : ("skip" as const);
     return finishDecision(
       applyKnowledgeKind(
         {
           ...scored,
-          action: "skip",
+          action: finalAction,
           reason: reasons.join("; "),
-          heuristicVsJev: versusHeuristic("skip", heuristicKept),
+          heuristicVsJev:
+            finalAction === "review"
+              ? "review"
+              : versusHeuristic("skip", heuristicKept),
         },
         kind,
         confidence,
@@ -255,6 +365,7 @@ export function decideRelevance(
       overlaps,
       confidence,
       heuristicKept,
+      relationThreshold,
     );
   }
 
@@ -279,10 +390,11 @@ export function decideRelevance(
       overlaps,
       confidence,
       heuristicKept,
+      relationThreshold,
     );
   }
 
-  return finishDecision(
+  let decision = finishDecision(
     applyKnowledgeKind(
       {
         ...scored,
@@ -298,7 +410,13 @@ export function decideRelevance(
     overlaps,
     confidence,
     heuristicKept,
+    relationThreshold,
   );
+
+  if (options?.includeOverlappingScores === true) {
+    decision = applyStaleness(decision, overlappingScores, confidence);
+  }
+  return decision;
 }
 
 export async function judgeSeedRelevance(input: {
@@ -307,18 +425,53 @@ export async function judgeSeedRelevance(input: {
   judge: Judge;
   confidence: number;
   mission?: string;
-  overlapsFor?: (fact: CandidateFact) => Promise<readonly JevOverlap[]>;
+  overlapsFor?: (
+    fact: CandidateFact,
+  ) => Promise<readonly NeighborCandidate[] | readonly JevOverlap[]>;
   includePriority?: boolean;
-}): Promise<RelevanceRow[]> {
+  decisions?: JudgeDecisionsConfig;
+  noJudgeType?: boolean;
+  noJudgeLink?: boolean;
+  retainedFactIds?: ReadonlySet<string>;
+}): Promise<{ rows: RelevanceRow[]; metrics: SeedDecisionMetrics }> {
+  const started = Date.now();
+  const decisions =
+    input.decisions ??
+    resolveJudgeDecisions({
+      confidence: input.confidence,
+      borderlineOnlyDefault: true,
+    });
+  const borderlineOnly =
+    input.noJudgeType === true ? false : decisions.borderlineOnly;
+  const includeOverlappingScores = input.noJudgeType !== true;
+  const includeLinks = input.noJudgeLink !== true;
   const rows: RelevanceRow[] = [];
+  const metrics = emptyDecisionMetrics();
+  const seenContentHashes = new Set<string>();
   let fellBack = false;
+  let judgeCalls = 0;
 
   const judgeFact = async (
     fact: CandidateFact,
     heuristicKept: boolean,
   ): Promise<void> => {
     if (fellBack) {
-      rows.push(fallbackRow(fact, heuristicKept));
+      rows.push({
+        ...fallbackRow(fact, heuristicKept),
+        decisionSource: "judge",
+        disposition: "judge",
+        traces: [
+          {
+            documentId: fact.id,
+            questionId: "relevance",
+            threshold: input.confidence,
+            action: heuristicKept ? "retain" : "skip",
+            source: "judge",
+            fallbackReason: "heuristic",
+            path: fact.provenance.sourcePath,
+          },
+        ],
+      });
       return;
     }
 
@@ -326,26 +479,182 @@ export async function judgeSeedRelevance(input: {
       containsInlineSecret(fact.content) ||
       containsInlineSecret(fact.title) ||
       containsInlineSecret(fact.provenance.sourcePath);
+    if (secret) {
+      const row: RelevanceRow = {
+        fact,
+        heuristicKept,
+        action: "skip",
+        reason: "section contains a secret",
+        heuristicVsJev: "unjudged",
+        decisionSource: "code",
+        disposition: "code-skip",
+        warnSecret: true,
+        traces: [
+          {
+            documentId: fact.id,
+            questionId: "secret",
+            threshold: input.confidence,
+            action: "code-skip",
+            source: "code",
+            path: fact.provenance.sourcePath,
+          },
+        ],
+      };
+      metrics.codeSkip += 1;
+      rows.push(row);
+      return;
+    }
+
+    const prefilter = classifyBorderline({
+      fact,
+      heuristicKept,
+      borderlineOnly,
+      ...(input.retainedFactIds !== undefined
+        ? { retainedFactIds: input.retainedFactIds }
+        : {}),
+      seenContentHashes,
+    });
+
+    if (prefilter.disposition === "code-skip") {
+      metrics.codeSkip += 1;
+      seenContentHashes.add(sectionContentHash(fact.content));
+      rows.push({
+        fact,
+        heuristicKept,
+        action: "skip",
+        reason: prefilter.reason,
+        heuristicVsJev: "unjudged",
+        decisionSource: "code",
+        disposition: "code-skip",
+        traces: [
+          {
+            documentId: fact.id,
+            questionId: "prefilter",
+            threshold: input.confidence,
+            action: "code-skip",
+            source: "code",
+            path: fact.provenance.sourcePath,
+          },
+        ],
+      });
+      return;
+    }
+
     const lookedUp =
-      input.overlapsFor !== undefined && !secret
+      includeLinks && input.overlapsFor !== undefined
         ? await input.overlapsFor(fact)
         : [];
+    const recalledNeighbors: NeighborCandidate[] = lookedUp.map((item) => {
+      if ("text" in item && typeof (item as NeighborCandidate).text === "string") {
+        return item as NeighborCandidate;
+      }
+      const overlap = item as JevOverlap;
+      return {
+        id: overlap.id ?? "",
+        text: overlap.summary,
+        ...(overlap.documentId !== undefined
+          ? { documentId: overlap.documentId }
+          : {}),
+      };
+    });
+    const fused = includeLinks
+      ? fuseNeighborCandidates({
+          fact,
+          recalled: recalledNeighbors,
+          topK: decisions.candidateTopK,
+        })
+      : [];
+
+    if (prefilter.disposition === "code-keep" && fused.length === 0) {
+      metrics.codeKeep += 1;
+      seenContentHashes.add(sectionContentHash(fact.content));
+      const bankKind = bankKindForCodeKeep(fact);
+      rows.push({
+        fact,
+        heuristicKept,
+        action: "retain",
+        reason: prefilter.reason,
+        heuristicVsJev: "agree",
+        decisionSource: "code",
+        disposition: "code-keep",
+        ...(bankKind !== undefined ? { bankKind } : {}),
+        ...(input.includePriority === true
+          ? {
+              durability: { score: 4, confidence: 1 },
+              centrality: { score: 4, confidence: 1 },
+              fanout: { score: 3, confidence: 1 },
+            }
+          : {}),
+        traces: [
+          {
+            documentId: fact.id,
+            questionId: "prefilter",
+            threshold: input.confidence,
+            action: "code-keep",
+            source: "code",
+            path: fact.provenance.sourcePath,
+          },
+        ],
+      });
+      return;
+    }
+
+    if (
+      decisions.maxJudgeCalls !== undefined &&
+      judgeCalls >= decisions.maxJudgeCalls
+    ) {
+      metrics.review += 1;
+      rows.push({
+        fact,
+        heuristicKept,
+        action: "review",
+        reason: "maxJudgeCalls reached",
+        heuristicVsJev: "review",
+        decisionSource: "code",
+        disposition: "judge",
+        traces: [
+          {
+            documentId: fact.id,
+            questionId: "maxJudgeCalls",
+            threshold: input.confidence,
+            action: "review",
+            source: "code",
+            path: fact.provenance.sourcePath,
+          },
+        ],
+      });
+      return;
+    }
+
     const built = buildJevState({
       path: fact.provenance.sourcePath,
       heading: fact.title,
       sectionText: fact.content,
       ...(input.mission !== undefined ? { mission: input.mission } : {}),
-      ...(lookedUp.length > 0 ? { overlaps: lookedUp } : {}),
+      ...(fused.length > 0 ? { overlaps: fused } : {}),
     });
     if (!built.ok) {
       if (built.reason === "inline-secret") {
+        metrics.codeSkip += 1;
         rows.push({
           fact,
           heuristicKept,
           action: "skip",
           reason: built.message,
           heuristicVsJev: "unjudged",
+          decisionSource: "code",
+          disposition: "code-skip",
           warnSecret: true,
+          traces: [
+            {
+              documentId: fact.id,
+              questionId: "secret",
+              threshold: input.confidence,
+              action: "code-skip",
+              source: "code",
+              path: fact.provenance.sourcePath,
+            },
+          ],
         });
         return;
       }
@@ -355,17 +664,21 @@ export async function judgeSeedRelevance(input: {
         action: heuristicKept ? "retain" : "skip",
         reason: built.message,
         heuristicVsJev: "unjudged",
+        decisionSource: "code",
+        disposition: heuristicKept ? "code-keep" : "code-skip",
       });
       return;
     }
 
-    const sentOverlaps = built.state.overlaps ?? [];
+    const sentOverlaps = includeLinks ? (built.state.overlaps ?? []) : [];
     const questions = {
-      ...relevanceQuestions(),
+      ...relevanceQuestions({ includeOverlappingScores }),
       ...(input.includePriority ? priorityQuestions() : {}),
-      ...relationQuestions(sentOverlaps),
+      ...(includeLinks ? relationQuestions(sentOverlaps) : {}),
     };
     const state = toRelevanceState(built.state, fact.provenance.commit);
+    judgeCalls += 1;
+    metrics.judgeCalls += 1;
     const result = await input.judge.evaluate({ state, questions });
     if (result.fellBackFromJev) {
       fellBack = true;
@@ -373,9 +686,41 @@ export async function judgeSeedRelevance(input: {
     const decision = decideRelevance(result, input.confidence, {
       heuristicKept,
       overlaps: sentOverlaps,
+      relationThreshold: decisions.relationThreshold,
+      includeOverlappingScores,
     });
     const signals = readPrioritySignals(result.answers);
-    rows.push({ fact, heuristicKept, ...decision, ...signals });
+    const traces = buildJudgeTraces({
+      fact,
+      decision,
+      confidence: input.confidence,
+      relationThreshold: decisions.relationThreshold,
+      fellBack: result.fellBackFromJev === true,
+    });
+    if (decision.action === "review") {
+      metrics.review += 1;
+    }
+    if ((decision.observationLinks?.length ?? 0) > 0) {
+      metrics.linksAccepted += 1;
+    } else if (
+      decision.relation !== undefined &&
+      decision.relation.choice !== "unrelated" &&
+      decision.relation.confidence + 1e-9 < decisions.relationThreshold
+    ) {
+      metrics.linksRejectedUnderThreshold += 1;
+    }
+    seenContentHashes.add(sectionContentHash(fact.content));
+    rows.push({
+      fact,
+      heuristicKept,
+      ...decision,
+      ...signals,
+      candidateIds: sentOverlaps
+        .map((overlap) => overlap.id)
+        .filter((id): id is string => id !== undefined && id.trim() !== ""),
+      relationThreshold: decisions.relationThreshold,
+      traces,
+    });
   };
 
   for (const fact of input.facts) {
@@ -385,7 +730,8 @@ export async function judgeSeedRelevance(input: {
     await judgeFact(fact, false);
   }
 
-  return rows;
+  metrics.wallTimeMs = Date.now() - started;
+  return { rows, metrics };
 }
 
 export function applyRelevanceRows(
@@ -508,6 +854,7 @@ export function formatRelevanceLines(input: {
   confidence: number;
   dryRun: boolean;
   mission?: string;
+  metrics?: SeedDecisionMetrics;
 }): string[] {
   const prefix = input.dryRun ? "[dry-run] " : "";
   const model = input.rows.find((row) => row.model !== undefined)?.model;
@@ -528,7 +875,7 @@ export function formatRelevanceLines(input: {
   }
   lines.push("");
 
-    for (const row of input.rows) {
+  for (const row of input.rows) {
     lines.push(...formatRow(row, prefix, input.confidence));
     lines.push("");
   }
@@ -536,8 +883,14 @@ export function formatRelevanceLines(input: {
   const retained = input.rows.filter((row) => row.action === "retain").length;
   const skipped = input.rows.filter((row) => row.action === "skip").length;
   const review = input.rows.filter((row) => row.action === "review").length;
+  const codeKeep = input.rows.filter((row) => row.disposition === "code-keep").length;
+  const codeSkip = input.rows.filter((row) => row.disposition === "code-skip").length;
+  const judged = input.rows.filter((row) => row.disposition === "judge").length;
   lines.push(
     `${prefix}decision: retain ${retained}, skip ${skipped}, review ${review}`,
+  );
+  lines.push(
+    `${prefix}disposition: code-keep ${codeKeep}, code-skip ${codeSkip}, judge ${judged}`,
   );
   if (skipped > 0) {
     lines.push(
@@ -556,19 +909,24 @@ export function formatRelevanceLines(input: {
   ).length;
   if (linked > 0) {
     lines.push(
-      `${prefix}Supersession metadata points at the old observation id. The old observation is not deleted.`,
+      `${prefix}Link metadata points at the old observation id. The old observation is not deleted.`,
     );
+  }
+  if (input.metrics !== undefined) {
+    lines.push(...formatDecisionMetricsLines(input.metrics, { dryRun: input.dryRun }));
   }
   return lines;
 }
 
 function formatRow(row: RelevanceRow, prefix: string, confidence: number): string[] {
   const heuristic = row.heuristicKept ? "keep" : "skip";
+  const disposition = row.disposition ?? "judge";
   const lines = [
     `${prefix}document_id: ${row.fact.id}`,
     `${prefix}path: ${row.fact.provenance.sourcePath}`,
     `${prefix}heading: ${row.fact.title}`,
     `${prefix}heuristic: ${heuristic} knowledge=${row.fact.knowledgeKind} score=${row.fact.score}`,
+    `${prefix}disposition: ${disposition}`,
     `${prefix}jev: ${row.action}`,
     `${prefix}heuristic-vs-jev: ${row.heuristicVsJev}`,
   ];
@@ -609,15 +967,37 @@ function formatRow(row: RelevanceRow, prefix: string, confidence: number): strin
   if (row.bankKind !== undefined) {
     lines.push(`${prefix}bank-tags: ${row.bankKind.tags.join(",")}`);
   }
+  if (row.overlappingScores !== undefined) {
+    const scores = row.overlappingScores;
+    const parts: string[] = [];
+    if (scores.missionRelevance !== undefined) {
+      parts.push(`mission_relevance=${scores.missionRelevance.toFixed(2)}`);
+    }
+    if (scores.durability !== undefined) {
+      parts.push(`durability=${scores.durability.toFixed(2)}`);
+    }
+    if (scores.noiseRisk !== undefined) {
+      parts.push(`noise_risk=${scores.noiseRisk.toFixed(2)}`);
+    }
+    if (scores.staleness !== undefined) {
+      parts.push(`staleness=${scores.staleness.toFixed(2)}`);
+    }
+    if (parts.length > 0) {
+      lines.push(`${prefix}overlapping scores: ${parts.join(" ")}`);
+    }
+  }
+  if (row.candidateIds !== undefined && row.candidateIds.length > 0) {
+    lines.push(`${prefix}candidates: ${row.candidateIds.join(" ")}`);
+  }
   if (row.relation !== undefined) {
-    const linking =
-      row.relation.choice === "supersedes" || row.relation.choice === "contradicts";
+    const linking = row.relation.choice !== "unrelated";
     const applied = (row.observationLinks?.length ?? 0) > 0;
-    const below = row.relation.confidence + 1e-9 < confidence;
-    const label = `${prefix}relation: ${row.relation.choice} confidence=${row.relation.confidence.toFixed(2)}`;
+    const threshold = row.relationThreshold ?? confidence;
+    const below = row.relation.confidence + 1e-9 < threshold;
+    const label = `${prefix}relation: ${row.relation.choice} confidence=${row.relation.confidence.toFixed(2)} threshold=${formatConfidence(threshold)}`;
     lines.push(
       linking && !applied && below
-        ? `${label} (below ${formatConfidence(confidence)}, no supersession metadata)`
+        ? `${label} (below threshold, no link metadata)`
         : label,
     );
     lines.push(
@@ -637,6 +1017,19 @@ function formatRow(row: RelevanceRow, prefix: string, confidence: number): strin
     }
   }
   lines.push(`${prefix}decision: ${row.action} (${row.reason})`);
+  if (row.traces !== undefined) {
+    for (const trace of row.traces) {
+      lines.push(
+        formatDecisionTraceLine(
+          {
+            ...trace,
+            documentId: trace.documentId || row.fact.id,
+          },
+          { dryRun: prefix.startsWith("[dry-run]") },
+        ),
+      );
+    }
+  }
   return lines;
 }
 
@@ -747,10 +1140,11 @@ function finishDecision(
   overlaps: readonly JevOverlap[],
   confidence: number,
   heuristicKept: boolean,
+  relationThreshold: number = confidence,
 ): Omit<RelevanceRow, "fact" | "heuristicKept"> {
   return applyRetainTags(
     applySafety(
-      withRelation(decision, result, overlaps, confidence),
+      withRelation(decision, result, overlaps, confidence, relationThreshold),
       result,
       confidence,
       heuristicKept,
@@ -863,15 +1257,18 @@ function withRelation(
   result: JudgeResult,
   overlaps: readonly JevOverlap[],
   confidence: number,
+  relationThreshold: number,
 ): Omit<RelevanceRow, "fact" | "heuristicKept"> {
   const interpreted = interpretRelation({
     answers: result.answers,
     overlaps,
     confidence,
+    relationThreshold,
     retain: decision.action === "retain",
   });
   return {
     ...decision,
+    relationThreshold,
     ...(interpreted.relation !== undefined ? { relation: interpreted.relation } : {}),
     ...(interpreted.conflicts !== undefined ? { conflicts: interpreted.conflicts } : {}),
     ...(interpreted.observationLinks !== undefined
@@ -974,6 +1371,134 @@ function fallbackRow(fact: CandidateFact, heuristicKept: boolean): RelevanceRow 
       : "TypeSafe unavailable; left the heuristic skip in place",
     heuristicVsJev: "fallback",
   };
+}
+
+
+function readOverlappingScores(
+  answers: Record<string, JudgeAnswer>,
+  durability: { score: number; confidence: number } | undefined,
+): OverlappingScores {
+  const scores: OverlappingScores = {};
+  const mission = readNoul(answers.mission_relevance);
+  const noise = readNoul(answers.noise_risk);
+  const stale = readNoul(answers.staleness);
+  if (mission !== undefined) {
+    scores.missionRelevance = mission;
+  }
+  if (durability !== undefined) {
+    scores.durability = durability.score / 4;
+  }
+  if (noise !== undefined) {
+    scores.noiseRisk = noise;
+  }
+  if (stale !== undefined) {
+    scores.staleness = stale;
+  }
+  return scores;
+}
+
+function applyStaleness(
+  decision: Omit<RelevanceRow, "fact" | "heuristicKept">,
+  scores: OverlappingScores,
+  confidence: number,
+): Omit<RelevanceRow, "fact" | "heuristicKept"> {
+  if (scores.staleness === undefined) {
+    return decision;
+  }
+  const band = noulBand(scores.staleness, confidence);
+  if (band !== "yes") {
+    return decision;
+  }
+  if (decision.action === "review") {
+    return decision;
+  }
+  if (decision.action !== "retain") {
+    return decision;
+  }
+  const tags = [...(decision.bankKind?.tags ?? [])];
+  if (!tags.includes("stability:evolving")) {
+    tags.push("stability:evolving");
+  }
+  if (decision.bankKind === undefined) {
+    return {
+      ...decision,
+      reason: `${decision.reason}; high staleness stamped evolving`,
+    };
+  }
+  return {
+    ...decision,
+    bankKind: { id: decision.bankKind.id, tags },
+    reason: `${decision.reason}; high staleness stamped evolving`,
+  };
+}
+
+function buildJudgeTraces(input: {
+  fact: CandidateFact;
+  decision: Omit<RelevanceRow, "fact" | "heuristicKept">;
+  confidence: number;
+  relationThreshold: number;
+  fellBack: boolean;
+}): DecisionTrace[] {
+  const traces: DecisionTrace[] = [];
+  const path = input.fact.provenance.sourcePath;
+  if (input.fellBack) {
+    traces.push({
+      documentId: input.fact.id,
+      questionId: "relevance",
+      threshold: input.confidence,
+      action: input.decision.action,
+      source: "judge",
+      fallbackReason: "heuristic",
+      path,
+    });
+    return traces;
+  }
+  if (input.decision.noul !== undefined) {
+    traces.push({
+      documentId: input.fact.id,
+      questionId: "is_durable",
+      probability: input.decision.noul.isDurable,
+      threshold: input.confidence,
+      action: input.decision.action,
+      source: "judge",
+      path,
+    });
+  } else {
+    traces.push({
+      documentId: input.fact.id,
+      questionId: "relevance",
+      threshold: input.confidence,
+      action: input.decision.action,
+      source: "judge",
+      path,
+    });
+  }
+  if (input.decision.kind !== undefined) {
+    traces.push({
+      documentId: input.fact.id,
+      questionId: "kind",
+      choice: input.decision.kind.choice,
+      probability: input.decision.kind.confidence,
+      threshold: input.confidence,
+      action: input.decision.action,
+      source: "judge",
+      path,
+    });
+  }
+  if (input.decision.relation !== undefined) {
+    const linked = (input.decision.observationLinks?.length ?? 0) > 0;
+    traces.push({
+      documentId: input.fact.id,
+      questionId: "relation",
+      choice: input.decision.relation.choice,
+      probability: input.decision.relation.confidence,
+      threshold: input.relationThreshold,
+      action: linked ? "link" : input.decision.action,
+      source: "judge",
+      path,
+    });
+  }
+  return traces;
 }
 
 function formatConfidence(confidence: number): string {

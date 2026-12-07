@@ -166,17 +166,42 @@ Low-confidence axes are omitted; they do not invent tags.
 
 ---
 
+## Keep-and-connect control plane
+
+`seed --judge jev` judges the uncertain middle, not every heading ([#104](https://github.com/zanuka/orto/issues/104)).
+
+Cheap code runs first:
+
+- `code-keep`: clear ADR / durable heuristic keeps (and no neighbor candidates) retain without a TypeSafe call
+- `code-skip`: hard-noise heuristic drops and exact duplicates skip without a TypeSafe call
+- `judge`: everything else gets one borderline call
+
+On that borderline call, Orto also records overlapping scores (`mission_relevance`, durability, `noise_risk`, `staleness`) as Nouls / the existing durability score.
+Low mission relevance stays `review` or skip-this-run.
+High staleness can stamp `stability:evolving`.
+It never deletes a bank document.
+
+Neighbor candidates are fused from Hindsight recall plus path / `document_id` / tag / commit signals, capped by `judge.decisions.candidateTopK` (default 5, hard max 8).
+Accepted non-`unrelated` relations at or above `relationThreshold` (default `--confidence`) stamp `supports`, `extends`, `supersedes`, or `contradicts` metadata on the new retain item.
+The old observation stays in the bank until `orto audit` / `orto prune`.
+
+Config lives under `judge.decisions` in `.orto/config.json` (`candidateTopK`, `relationThreshold`, `maxJudgeCalls`, `borderlineOnly`).
+Dry-run and live runs print disposition labels, one-line traces, and decision metrics.
+Ablations: `--no-judge-type` (prefilter + overlapping scores off) and `--no-judge-link` (no neighbor search / relation call).
+Default `orto seed` without `--judge jev` is unchanged.
+Default retain `--confidence` stays 0.80.
+
 ## Contradiction check
 
-`seed --judge jev` recalls up to 5 overlapping observation summaries before the same judge call.
+`seed --judge jev` recalls overlapping observation summaries before the borderline judge call (unless `--no-judge-link`).
 The recall is read-only.
 Dry-run does not retain and does not delete.
 If recall fails, including a first seed before the bank exists, Orto warns once and continues without the relation question.
 
 When one to three observations have ids, the call asks one `relation` choice: `supports`, `extends`, `supersedes`, `contradicts`, or `unrelated`.
-A confident `supersedes` or `contradicts` answer retains the section once and records those observation ids on the retain metadata (`supersedes` or `contradicts`).
-`supports`, `extends`, and `unrelated` retain the section normally, with no extra item and no observation metadata.
-A relation below `--confidence` does not stamp that metadata.
+A relation at or above `relationThreshold` retains the section once and records those observation ids on the retain metadata (`supports`, `extends`, `supersedes`, or `contradicts`).
+`unrelated`, or a relation below the threshold, retains with no link metadata.
+It does not create a second retained document and does not delete the old observation.
 
 Four or five observations are too many for one choice to name each id.
 Each one gets a `conflicts_with_<n>` noul instead.
