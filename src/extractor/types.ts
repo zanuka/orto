@@ -19,7 +19,7 @@ export interface BankKindStamp {
 }
 
 export interface ObservationLink {
-  relation: "supersedes" | "contradicts";
+  relation: "supports" | "extends" | "supersedes" | "contradicts";
   observationId: string;
 }
 

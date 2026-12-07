@@ -180,11 +180,19 @@ export function toRetainItems(facts: CandidateFact[]): RetainItem[] {
     }
     const supersedes = joinObservationIds(fact, "supersedes");
     const contradicts = joinObservationIds(fact, "contradicts");
+    const supports = joinObservationIds(fact, "supports");
+    const extendsIds = joinObservationIds(fact, "extends");
     if (supersedes !== undefined) {
       metadata.supersedes = supersedes;
     }
     if (contradicts !== undefined) {
       metadata.contradicts = contradicts;
+    }
+    if (supports !== undefined) {
+      metadata.supports = supports;
+    }
+    if (extendsIds !== undefined) {
+      metadata.extends = extendsIds;
     }
 
     return {

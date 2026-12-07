@@ -19,6 +19,7 @@ import {
   observationRecallQuery,
   rankByPriority,
   recalledToOverlaps,
+  resolveJudgeDecisions,
   resolvePriorityWeights,
   type Judge,
   type PrioritySignals,
@@ -88,6 +89,8 @@ export interface SeedOptions {
   confidence?: number;
   strict?: boolean;
   budget?: number;
+  noJudgeType?: boolean;
+  noJudgeLink?: boolean;
   resolvedJudge?: ResolvedJudge;
   client?: HindsightClient;
   recallObservations?: (
@@ -221,15 +224,32 @@ export async function runSeed(options: SeedOptions = {}): Promise<SeedResult> {
               return [];
             }
           };
-    const rows = await judgeSeedRelevance({
+    const previousManifest =
+      (await loadSeedManifest(projectRoot)) ?? undefined;
+    const retainedFactIds = new Set(
+      Object.values(previousManifest?.sources ?? {}).flatMap(
+        (source) => source.factIds,
+      ),
+    );
+    const decisions = resolveJudgeDecisions({
+      ...(config.judge !== undefined ? { judge: config.judge } : {}),
+      confidence: resolved.confidence,
+      borderlineOnlyDefault: true,
+    });
+    const judged = await judgeSeedRelevance({
       facts: prepared.factsToRetain,
       heuristicSkips,
       judge: resolved.judge,
       confidence: resolved.confidence,
+      decisions,
       ...(mission !== undefined ? { mission } : {}),
       ...(overlapsFor !== undefined ? { overlapsFor } : {}),
       ...(options.budget !== undefined ? { includePriority: true } : {}),
+      ...(options.noJudgeType === true ? { noJudgeType: true } : {}),
+      ...(options.noJudgeLink === true ? { noJudgeLink: true } : {}),
+      ...(retainedFactIds.size > 0 ? { retainedFactIds } : {}),
     });
+    const rows = judged.rows;
     const applied = applyRelevanceRows(prepared, rows);
     prepared = applied.prepared;
     relevance = {
@@ -237,12 +257,14 @@ export async function runSeed(options: SeedOptions = {}): Promise<SeedResult> {
       rows,
       settleEmptyPaths: applied.settleEmptyPaths,
       reopenPaths: applied.reopenPaths,
+      metrics: judged.metrics,
       ...(mission !== undefined ? { mission } : {}),
     };
     for (const line of formatRelevanceLines({
       rows,
       confidence: resolved.confidence,
       dryRun,
+      metrics: judged.metrics,
       ...(mission !== undefined ? { mission } : {}),
     })) {
       console.log(line);

@@ -222,6 +222,7 @@ describe("seed relevance gate", () => {
       resolvedJudge: resolved,
       recallObservations: async () => [],
       extractFacts: async () => [],
+      noJudgeType: true,
     });
 
     const output = logs.join("\n");
@@ -302,6 +303,7 @@ describe("seed relevance gate", () => {
       cwd: root,
       resolvedJudge: resolved,
       client,
+      noJudgeType: true,
     });
 
     const ids = retainedIds(client);
@@ -337,6 +339,7 @@ describe("seed relevance gate", () => {
     const result = await runSeed({
       cwd: root,
       client,
+      noJudgeType: true,
     });
 
     const ids = retainedIds(client);
@@ -371,6 +374,7 @@ describe("seed relevance gate", () => {
       resolvedJudge: resolved,
       recallObservations: async () => [],
       extractFacts: async () => [],
+      noJudgeType: true,
     });
 
     const output = logs.join("\n");
@@ -431,6 +435,7 @@ describe("seed relevance gate", () => {
       cwd: root,
       resolvedJudge: resolved,
       client,
+      noJudgeType: true,
     });
 
     const ids = retainedIds(client);
@@ -462,6 +467,7 @@ describe("seed relevance gate", () => {
     const result = await runSeed({
       cwd: root,
       client,
+      noJudgeType: true,
     });
 
     const ids = retainedIds(client);
@@ -508,6 +514,7 @@ This kind split section mentions architecture and a standard so the heuristic ke
       cwd: root,
       resolvedJudge: resolved,
       client,
+      noJudgeType: true,
     });
 
     const output = logs.join("\n");
@@ -576,6 +583,7 @@ We use Postgres. This architecture decision retires the previous database. It is
       recallObservations: async () => [
         { id: "obs-mysql", text: "We use MySQL." },
       ],
+      noJudgeType: true,
     });
 
     expect(client.retain).not.toHaveBeenCalled();
@@ -645,6 +653,7 @@ We use Postgres. This architecture decision retires the previous database. It is
       },
       client,
       recallObservations: async () => [],
+      noJudgeType: true,
     });
 
     const stderr = errors.join("\n");
@@ -719,6 +728,7 @@ We use Postgres. This architecture decision is a project invariant and a standar
         fact.content.includes("We use Postgres")
           ? ["We use Postgres.", "We use MySQL."]
           : [],
+      noJudgeType: true,
     });
 
     expect(client.retain).not.toHaveBeenCalled();
@@ -751,6 +761,7 @@ We use Postgres. This architecture decision is a project invariant and a standar
         fact.content.includes("We use Postgres")
           ? ["We use Postgres.", "We use MySQL."]
           : [],
+      noJudgeType: true,
     });
 
     expect(citationCalls).toHaveLength(1);
@@ -761,6 +772,141 @@ We use Postgres. This architecture decision is a project invariant and a standar
     const postgres = retained.find((item) => item.document_id.includes("0009-postgres.md"));
     expect(postgres?.content).toBe("We use Postgres.");
     expect(JSON.stringify(retained)).not.toContain("MySQL");
+  });
+
+  it("labels code-keep and code-skip without spending judge calls on clear rows", async () => {
+    const root = await tempProject();
+    await writeFile(
+      join(root, "docs", "install.md"),
+      `# Installation\n\nInstall the module architecture package with npm. This quick start is a badge wall and a TODO pile, not a decision.\n`,
+      "utf8",
+    );
+    const judge = new ScriptedJudge();
+    captureLogs();
+
+    const result = await runSeed({
+      cwd: root,
+      dryRun: true,
+      resolvedJudge: {
+        judgeId: "jev",
+        confidence: 0.8,
+        strict: false,
+        judge,
+      },
+      recallObservations: async () => [],
+      extractFacts: async () => [],
+    });
+
+    const output = logs.join("\n");
+    expect(output).toContain("disposition: code-keep");
+    expect(output).toContain("disposition: code-skip");
+    expect(output).toMatch(/decision metrics:.*code_keep=/);
+    expect(output).toContain("trace:");
+    const adr = result.relevance?.rows.find((row) =>
+      row.fact.provenance.sourcePath.includes("0001-local-bank.md"),
+    );
+    expect(adr?.disposition).toBe("code-keep");
+    expect(adr?.action).toBe("retain");
+    const install = result.relevance?.rows.find((row) =>
+      row.fact.provenance.sourcePath.includes("install.md"),
+    );
+    expect(install?.disposition).toBe("code-skip");
+    const judgedPaths = new Set(
+      judge.calls.map((call) => (call.state as { path?: string }).path),
+    );
+    expect(judgedPaths.has("docs/adr/0001-local-bank.md")).toBe(false);
+    expect(judgedPaths.has("docs/install.md")).toBe(false);
+  });
+
+  it("records a supersedes link at relationThreshold without deleting the observation", async () => {
+    const root = await tempProject();
+    await writeFile(
+      join(root, "docs", "adr", "0008-postgres.md"),
+      `# ADR 0008: Use Postgres\n\n## Decision\n\nWe use Postgres for the local bank. This architecture decision replaces MySQL.\n`,
+      "utf8",
+    );
+    const judge: Judge = {
+      id: "jev",
+      async evaluate(input) {
+        const base = answersFor(String((input.state as { text?: string }).text ?? ""));
+        if (!Object.keys(input.questions).includes("relation")) {
+          return base;
+        }
+        return {
+          ...base,
+          answers: {
+            ...base.answers,
+            relation: seedRelationAnswer("supersedes", 0.91),
+          },
+        };
+      },
+    };
+    captureLogs();
+    const result = await runSeed({
+      cwd: root,
+      dryRun: true,
+      resolvedJudge: {
+        judgeId: "jev",
+        confidence: 0.8,
+        strict: false,
+        judge,
+      },
+      recallObservations: async () => [{ id: "obs-mysql", text: "We use MySQL." }],
+      extractFacts: async () => [],
+    });
+    const output = logs.join("\n");
+    expect(output).toContain("relation: supersedes");
+    expect(output).toContain("threshold=0.80");
+    expect(output).toContain("The old observation is not deleted.");
+    const postgres = result.prepared.factsToRetain.find((fact) =>
+      fact.id.includes("0008-postgres.md"),
+    );
+    expect(postgres?.observationLinks).toEqual([
+      { relation: "supersedes", observationId: "obs-mysql" },
+    ]);
+    expect(result.prepared.factsToRetain.length).toBeGreaterThan(0);
+  });
+
+  it("disables only the type or link slice with ablation flags", async () => {
+    const root = await tempProject();
+    const typeJudge = new ScriptedJudge();
+    await runSeed({
+      cwd: root,
+      dryRun: true,
+      noJudgeType: true,
+      resolvedJudge: {
+        judgeId: "jev",
+        confidence: 0.8,
+        strict: false,
+        judge: typeJudge,
+      },
+      recallObservations: async () => [],
+      extractFacts: async () => [],
+    });
+    expect(typeJudge.calls.some((call) => "mission_relevance" in call.questions)).toBe(
+      false,
+    );
+    expect(
+      typeJudge.calls.some(
+        (call) => (call.state as { path?: string }).path === "docs/adr/0001-local-bank.md",
+      ),
+    ).toBe(true);
+
+    const linkJudge = new ScriptedJudge();
+    await runSeed({
+      cwd: root,
+      dryRun: true,
+      noJudgeLink: true,
+      resolvedJudge: {
+        judgeId: "jev",
+        confidence: 0.8,
+        strict: false,
+        judge: linkJudge,
+      },
+      recallObservations: async () => [{ id: "obs-mysql", text: "We use MySQL." }],
+      extractFacts: async () => [],
+    });
+    expect(linkJudge.calls.every((call) => !("relation" in call.questions))).toBe(true);
   });
 });
 

@@ -493,16 +493,46 @@ export {
 } from "./overlaps.js";
 export type { RecalledObservationText } from "./overlaps.js";
 export {
+  bankKindForCodeKeep,
+  classifyBorderline,
+  normalizeSectionText,
+  sectionContentHash,
+} from "./borderline.js";
+export type { BorderlineDecision, BorderlineDisposition } from "./borderline.js";
+export {
+  DEFAULT_CANDIDATE_TOP_K,
+  HARD_MAX_CANDIDATE_TOP_K,
+  resolveJudgeDecisions,
+} from "./decisions-config.js";
+export type { JudgeDecisionsConfig } from "./decisions-config.js";
+export {
+  emptyDecisionMetrics,
+  formatDecisionMetricsLines,
+  formatDecisionTraceLine,
+} from "./decision-trace.js";
+export type {
+  DecisionTrace,
+  DecisionTraceAction,
+  DecisionTraceSource,
+  SeedDecisionMetrics,
+} from "./decision-trace.js";
+export { fuseNeighborCandidates } from "./neighbors.js";
+export type { NeighborCandidate } from "./neighbors.js";
+export {
   applyRelevanceRows,
   decideRelevance,
   formatRelevanceLines,
   judgeSeedRelevance,
   noulBand,
+  overlappingScoreQuestions,
   relevanceQuestions,
 } from "./relevance.js";
 export type {
+  DecisionDisposition,
+  DecisionSource,
   HeuristicVsJev,
   NoulBand,
+  OverlappingScores,
   RelevanceAction,
   RelevanceReport,
   RelevanceRow,

@@ -203,6 +203,7 @@ describe("seed retain budget", () => {
       client: mock,
       recallObservations: async () => [],
       extractFacts: async () => [],
+      noJudgeType: true,
     });
 
     const output = logs.join("\n");
@@ -236,6 +237,7 @@ describe("seed retain budget", () => {
       client: mock,
       recallObservations: async () => [],
       extractFacts: async () => [],
+      noJudgeType: true,
     });
 
     expect(retainedIds(mock)).toEqual([
@@ -260,6 +262,7 @@ describe("seed retain budget", () => {
       client: mock,
       recallObservations: async () => [],
       extractFacts: async () => [],
+      noJudgeType: true,
     });
 
     const secondIds = retainedIds(mock);
@@ -296,6 +299,7 @@ describe("seed retain budget", () => {
       resolvedJudge: resolved(judge),
       recallObservations: async () => [],
       extractFacts: async () => [],
+      noJudgeType: true,
     });
 
     const output = logs.join("\n");

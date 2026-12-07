@@ -121,15 +121,22 @@ export function interpretRelation(input: {
   overlaps: readonly JevOverlap[];
   confidence: number;
   retain: boolean;
+  relationThreshold?: number;
 }): InterpretedRelation {
   const linkable = linkableOverlaps(input.overlaps);
   if (linkable.length === 0) {
     return {};
   }
+  const threshold = input.relationThreshold ?? input.confidence;
   if (linkable.length <= RELATION_CHOICE_MAX_OVERLAPS) {
-    return interpretChoice(input.answers.relation, linkable, input.confidence, input.retain);
+    return interpretChoice(
+      input.answers.relation,
+      linkable,
+      threshold,
+      input.retain,
+    );
   }
-  return interpretNouls(input.answers, linkable, input.confidence, input.retain);
+  return interpretNouls(input.answers, linkable, threshold, input.retain);
 }
 
 function relationChoice(
@@ -169,10 +176,14 @@ function interpretChoice(
   const read: ObservationRelationRead = { ...relation, observationIds };
   const confident = relation.confidence + 1e-9 >= confidence;
   const linkRelation = relation.choice;
+  if (!retain || !confident || linkRelation === "unrelated") {
+    return { relation: read };
+  }
   if (
-    !retain ||
-    !confident ||
-    (linkRelation !== "supersedes" && linkRelation !== "contradicts")
+    linkRelation !== "supports" &&
+    linkRelation !== "extends" &&
+    linkRelation !== "supersedes" &&
+    linkRelation !== "contradicts"
   ) {
     return { relation: read };
   }
