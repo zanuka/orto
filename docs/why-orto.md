@@ -61,7 +61,7 @@ No key / no `--judge jev` → today’s heuristic path, zero TypeSafe calls. Jev
 
 ---
 
-## Talking points
+## Comparisons to existing systems
 
 **Vs dumping the whole docs tree into Hindsight:**
 
@@ -82,21 +82,6 @@ No key / no `--judge jev` → today’s heuristic path, zero TypeSafe calls. Jev
 **On control:**
 
 > Low confidence never silently applies. You see the table, you confirm prune, you set the threshold. Jev returns Choice / Score / Noul; Orto policy decides keep, skip, or escalate.
-
----
-
-## What not to claim
-
-- Do not say Orto replaces Hindsight or that Jev is a memory provider. Hindsight is still the bank.
-- Do not say Jev writes better ADRs or generates mission prose. It only judges.
-- Do not imply Jev is required. The product rule is local-first; Jev is the optional System One reflex in front of expensive retain.
-- Do not promise Hindsight’s recall reranker and Orto’s pre-retain judge are the same feature.
-
----
-
-## Suggested one-paragraph pitch
-
-> Orto turns a repository’s durable docs (ADRs, architecture, standards) into a Hindsight bank that coding agents inherit, with provenance, incremental re-seed, and MCP configs out of the box. The default path stays local and heuristic. Optionally, `--judge jev` adds a typed relevance gate so you retain sections that are actually durable project knowledge and skip changelogs, TOCs, and agent session fluff — instead of uploading the whole docs tree and hoping recall stays clean. You bring your own TypeSafe key; without it, behavior is unchanged.
 
 ---
 
