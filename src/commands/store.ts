@@ -13,6 +13,7 @@ import {
 } from "../project/registry.js";
 import { extractFromSource } from "../extractor/extract.js";
 import { hashContent } from "../extractor/hash.js";
+import { formatSecretSkipWarning } from "../scanner/content-secrets.js";
 import {
   checkStoreDeny,
   relativeToProjectRoot,
@@ -608,6 +609,9 @@ export async function runStore(options: StoreOptions = {}): Promise<StoreResult>
     only: new Set(retainSelected),
     ...(config.scanner !== undefined ? { scanner: config.scanner } : {}),
   });
+  for (const path of prepared.secretSkipPaths) {
+    console.error(formatSecretSkipWarning(path));
+  }
 
   if (prepared.factsToRetain.length === 0) {
     await persistAllowlist();

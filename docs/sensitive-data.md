@@ -46,6 +46,17 @@ Implemented in `src/scanner/sensitive.ts` and applied in `findDurableSources` **
 
 Even under `docs/`, matching paths are skipped.
 
+## Layer 2b: Free-path content secret scan
+
+Path denylist cannot see secrets pasted into an otherwise durable markdown file or an imported external snapshot.
+`src/scanner/content-secrets.ts` runs a deterministic content scan on the free path:
+
+- Before `orto import` writes a snapshot
+- In `prepareSeed` before judge calls and before `seed` / `store` retain
+
+A hit skips that section, prints a warning that names the source path or URL, and never prints the matched secret.
+Jev's optional secret / personal-data pass remains a second line of defense when `--judge jev` is on; it is not required for this guard.
+
 ### Environment and auth material
 
 - `.env`, `.env.*`, `.envrc`
@@ -112,7 +123,8 @@ Rejected as the default. Reasons:
 |---------|----------|
 | Sensitive path checks | `src/scanner/sensitive.ts` |
 | Applied during discovery | `src/scanner/durable-sources.ts` |
-| Unit tests | `src/scanner/sensitive.test.ts`, `src/scanner/durable-sources.test.ts` |
+| Free-path content secret scan | `src/scanner/content-secrets.ts` (import write gate + `prepareSeed`) |
+| Unit tests | `src/scanner/sensitive.test.ts`, `src/scanner/durable-sources.test.ts`, `src/scanner/content-secrets.test.ts`, `src/seeder/prepare-secrets.test.ts` |
 | Agent / contributor rules | `.cursor/rules/knowledge-curation.mdc`, `.cursor/rules/cli-architecture.mdc` |
 
 When changing the denylist, update this doc and add a test case for the new pattern.

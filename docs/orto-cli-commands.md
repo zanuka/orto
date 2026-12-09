@@ -524,6 +524,7 @@ Providers today: Notion, Confluence, Google Docs (MCP client adapters in `src/ex
 `orto prune --dry-run` re-checks adopted pages and lists page-gone / page-archived / page-moved groups.
 Unreachable MCP reads are warnings, never delete candidates.
 `orto status` counts an external snapshot memory as supported only when the page still resolves.
+Secret-bearing page bodies and seed/store sections are refused by the free-path content scan (no judge required).
 
 Full design and config shape: [external sources](./external-sources.md).
 

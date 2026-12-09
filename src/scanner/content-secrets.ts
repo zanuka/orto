@@ -75,3 +75,37 @@ export function assertNoInlineSecrets(
     "Remove secrets from the source page, then re-run orto import. The matched value is never printed.",
   );
 }
+
+export interface SecretScanFact {
+  content: string;
+  title: string;
+  provenance: { sourcePath: string };
+}
+
+export function factContainsInlineSecret(fact: SecretScanFact): boolean {
+  return (
+    containsInlineSecret(fact.content) ||
+    containsInlineSecret(fact.title) ||
+    containsInlineSecret(fact.provenance.sourcePath)
+  );
+}
+
+export function partitionSecretFacts<T extends SecretScanFact>(
+  facts: readonly T[],
+): { kept: T[]; secretSkipped: T[] } {
+  const kept: T[] = [];
+  const secretSkipped: T[] = [];
+  for (const fact of facts) {
+    if (factContainsInlineSecret(fact)) {
+      secretSkipped.push(fact);
+    } else {
+      kept.push(fact);
+    }
+  }
+  return { kept, secretSkipped };
+}
+
+export function formatSecretSkipWarning(path: string): string {
+  const shown = containsInlineSecret(path) ? "(path redacted)" : path;
+  return `Warning: skipped ${shown}: section contains a secret. The secret text was not printed.`;
+}

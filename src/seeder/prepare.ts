@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { extractFromSource } from "../extractor/extract.js";
 import type { CandidateFact, ExtractedSource, ObservationLink } from "../extractor/types.js";
 import type { RetainItem } from "../providers/hindsight/client.js";
+import { partitionSecretFacts } from "../scanner/content-secrets.js";
 import { findDurableSources } from "../scanner/durable-sources.js";
 import type { ScannerPolicy } from "../scanner/policy.js";
 import { resolveGitCommit } from "../project/git.js";
@@ -21,6 +22,8 @@ export interface PreparedSeed {
   skippedUnchanged: number;
   skippedEmpty: number;
   skippedTombstoned: number;
+  skippedSecrets: number;
+  secretSkipPaths: string[];
 }
 
 export interface PreparedSource extends ExtractedSource {
@@ -53,9 +56,11 @@ export async function prepareSeed(input: {
   const force = input.force ?? false;
   const prepared: PreparedSource[] = [];
   const factsToRetain: CandidateFact[] = [];
+  const secretSkipPaths = new Set<string>();
   let skippedUnchanged = 0;
   let skippedEmpty = 0;
   let skippedTombstoned = 0;
+  let skippedSecrets = 0;
 
   for (const source of sources) {
     const content = await readFile(source.absolutePath, "utf8");
@@ -77,19 +82,32 @@ export async function prepareSeed(input: {
       continue;
     }
 
-    const { kept, skipped } = filterTombstonedFacts(
+    const { kept: afterTombstones, skipped } = filterTombstonedFacts(
       extracted.facts,
       extracted.contentHash,
       tombstones,
       force,
     );
     skippedTombstoned += skipped;
-    const heuristicSkips = filterTombstonedFacts(
+    const heuristicAfterTombstones = filterTombstonedFacts(
       extracted.heuristicSkips,
       extracted.contentHash,
       tombstones,
       force,
     ).kept;
+
+    const secretsFromFacts = partitionSecretFacts(afterTombstones);
+    const secretsFromHeuristics = partitionSecretFacts(heuristicAfterTombstones);
+    const secretSkipped = [
+      ...secretsFromFacts.secretSkipped,
+      ...secretsFromHeuristics.secretSkipped,
+    ];
+    skippedSecrets += secretSkipped.length;
+    for (const fact of secretSkipped) {
+      secretSkipPaths.add(fact.provenance.sourcePath);
+    }
+    const kept = secretsFromFacts.kept;
+    const heuristicSkips = secretsFromHeuristics.kept;
 
     if (!force && hashMatch && pendingIds.length > 0) {
       const pending = new Set(pendingIds);
@@ -140,6 +158,8 @@ export async function prepareSeed(input: {
     skippedUnchanged,
     skippedEmpty,
     skippedTombstoned,
+    skippedSecrets,
+    secretSkipPaths: [...secretSkipPaths].sort(),
   };
   if (commit !== undefined) {
     result.commit = commit;

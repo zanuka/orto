@@ -169,6 +169,9 @@ export async function runSeed(options: SeedOptions = {}): Promise<SeedResult> {
     force,
     ...(config.scanner !== undefined ? { scanner: config.scanner } : {}),
   });
+  for (const path of prepared.secretSkipPaths) {
+    console.error(formatSecretSkipWarning(path));
+  }
 
   let relevance: RelevanceReport | undefined;
   let budgetFactIds: Set<string> | undefined;
