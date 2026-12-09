@@ -440,7 +440,7 @@ node dist/cli.js --help
 - Single provider path: Hindsight first
 - Single bank per project config (multi-bank CLI is later; one Docker server can already host many banks)
 - Optional Jev judgment layer (Phase 7): seed relevance gate, knowledge-kind taxonomy, the contradiction check, the secret / personal-data second pass, and citation support are shipped. Prune annotation is not wired yet
-- External durable sources: `orto import` ships ([#107](https://github.com/zanuka/orto/issues/107)); prune page-gone / archived / moved ([#108](https://github.com/zanuka/orto/issues/108)) and full free-path secret scan before every extract/retain ([#109](https://github.com/zanuka/orto/issues/109)) are still open. Default path stays git-only until `externalSources` is configured. See [external sources](./external-sources.md).
+- External durable sources: `orto import` ([#107](https://github.com/zanuka/orto/issues/107)) and prune page-gone / archived / moved ([#108](https://github.com/zanuka/orto/issues/108)) ship; full free-path secret scan before every extract/retain ([#109](https://github.com/zanuka/orto/issues/109)) is still open. Unreachable MCP reads are warnings, never delete candidates. Default path stays git-only until `externalSources` is configured. See [external sources](./external-sources.md).
 
 ## Related docs
 

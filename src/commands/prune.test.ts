@@ -129,11 +129,137 @@ describe("runPrune", () => {
       interactive: false,
     });
 
+    if (!("deleted" in result)) {
+      throw new Error("expected a prune plan result");
+    }
     expect(result.deleted).toEqual(["docs/live.md"]);
     expect(client.deleteDocument).toHaveBeenCalledWith("fixture", "docs/live.md");
 
     const { loadTombstones } = await import("../seeder/tombstones.js");
     const tombs = await loadTombstones(root);
     expect(tombs?.entries["docs/live.md"]).toBeDefined();
+  });
+
+  it("dry-run lists page-gone archived moved groups and never deletes", async () => {
+    const root = await tempProject();
+    const pageId = "abcd1234abcd1234abcd1234abcd1234";
+    const pageUrl = `https://www.notion.so/Architecture-${pageId}`;
+    const snapshot = "docs/external/architecture.md";
+    await mkdir(join(root, "docs", "external"), { recursive: true });
+    await writeFile(
+      join(root, "docs", "external", "architecture.md"),
+      "# Goal\n\nExternal durable architecture notes for the company brain.\n",
+      "utf8",
+    );
+    await writeFile(
+      join(root, ".orto", "config.json"),
+      JSON.stringify({
+        version: 1,
+        name: "fixture",
+        provider: "hindsight",
+        bankId: "fixture",
+        root: ".",
+        createdAt: new Date().toISOString(),
+        hindsightBaseUrl: "http://localhost:8888",
+        externalSources: {
+          mcp: { notion: { serverName: "notion" } },
+          allowlist: [
+            {
+              id: `ext:notion:${pageId}`,
+              provider: "notion",
+              url: pageUrl,
+              mcp: "notion",
+              snapshotPath: snapshot,
+            },
+          ],
+        },
+      }),
+      "utf8",
+    );
+
+    const client = mockClient([{ id: `orto:${snapshot}#goal` }]);
+    const result = await runPrune({
+      cwd: root,
+      dryRun: true,
+      client,
+      interactive: false,
+      callTool: async () => ({
+        status: "gone",
+        metadata: {
+          id: pageId,
+          url: pageUrl,
+          last_edited_time: "2026-12-06T21:00:00.000Z",
+          title: "Architecture",
+        },
+      }),
+    });
+
+    if (!("plan" in result)) {
+      throw new Error("expected a prune plan result");
+    }
+    expect(result.plan.pageGone.map((c) => c.documentId)).toEqual([
+      `orto:${snapshot}#goal`,
+    ]);
+    expect(result.deleted).toEqual([]);
+    expect(client.deleteDocument).not.toHaveBeenCalled();
+  });
+
+  it("warns on unreachable external pages without delete candidates", async () => {
+    const root = await tempProject();
+    const pageId = "abcd1234abcd1234abcd1234abcd1234";
+    const pageUrl = `https://www.notion.so/Architecture-${pageId}`;
+    const snapshot = "docs/external/architecture.md";
+    await mkdir(join(root, "docs", "external"), { recursive: true });
+    await writeFile(
+      join(root, "docs", "external", "architecture.md"),
+      "# Goal\n\nExternal durable architecture notes for the company brain.\n",
+      "utf8",
+    );
+    await writeFile(
+      join(root, ".orto", "config.json"),
+      JSON.stringify({
+        version: 1,
+        name: "fixture",
+        provider: "hindsight",
+        bankId: "fixture",
+        root: ".",
+        createdAt: new Date().toISOString(),
+        hindsightBaseUrl: "http://localhost:8888",
+        externalSources: {
+          mcp: { notion: { serverName: "notion" } },
+          allowlist: [
+            {
+              id: `ext:notion:${pageId}`,
+              provider: "notion",
+              url: pageUrl,
+              mcp: "notion",
+              snapshotPath: snapshot,
+            },
+          ],
+        },
+      }),
+      "utf8",
+    );
+
+    const client = mockClient([{ id: `orto:${snapshot}#goal` }]);
+    const result = await runPrune({
+      cwd: root,
+      dryRun: true,
+      client,
+      interactive: false,
+      callTool: async () => {
+        throw new Error("ECONNREFUSED");
+      },
+    });
+
+    if (!("plan" in result)) {
+      throw new Error("expected a prune plan result");
+    }
+    expect(result.plan.pageGone).toEqual([]);
+    expect(result.plan.all).toEqual([]);
+    expect(result.warnings.some((w) => /not treated as gone/i.test(w))).toBe(
+      true,
+    );
+    expect(client.deleteDocument).not.toHaveBeenCalled();
   });
 });

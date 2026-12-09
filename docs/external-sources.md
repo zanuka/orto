@@ -38,6 +38,8 @@ orto import https://www.notion.so/... --add --to docs/external/architecture.md
 3. Re-import by URL or allowlist id (`ext:notion:...`). An unchanged `source_revision` is a no-op unless `--force`.
 4. Review the snapshot in a PR, then `orto store --add-files docs/external/architecture.md` (or include the path in `store.allowlist`) before retain.
 5. Secret-bearing page bodies are refused before write. Import never retains into the bank.
+6. `orto prune --dry-run` re-checks allowlisted pages through MCP and lists page-gone / page-archived / page-moved candidates (unreachable is a warning only).
+7. `orto status` treats snapshot-backed memories as supported only while the remote page still resolves.
 
 ```text
 User MCP servers
@@ -190,7 +192,7 @@ Non-markdown native formats are an adapter problem, not an extractor fork.
 | Issue | Role |
 |-------|------|
 | [#107](https://github.com/zanuka/orto/issues/107) | Shipped: `orto import`, frontmatter, revision no-op, secret scan before write, MCP adapters in `src/external/` |
-| [#108](https://github.com/zanuka/orto/issues/108) | Prune page-gone / archived / moved; unreachable is a warning |
+| [#108](https://github.com/zanuka/orto/issues/108) | Shipped: prune page-gone / archived / moved via MCP re-check; unreachable is a warning; status drift requires the page to still resolve |
 | [#109](https://github.com/zanuka/orto/issues/109) | Content secret scan on the free path for sources without a file path |
 | [#110](https://github.com/zanuka/orto/issues/110) | Refuse knowledge whose readers are narrower than the bank's readers |
 

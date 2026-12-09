@@ -5,7 +5,13 @@ import { hashContent } from "../extractor/hash.js";
 import type { DurableSource } from "../scanner/durable-sources.js";
 import { pathExists } from "../utils/fs.js";
 
-export type PruneGroup = "path-gone" | "section-gone" | "explicit";
+export type PruneGroup =
+  | "path-gone"
+  | "section-gone"
+  | "page-gone"
+  | "page-archived"
+  | "page-moved"
+  | "explicit";
 
 export interface PruneCandidate {
   documentId: string;
@@ -19,6 +25,9 @@ export interface PruneCandidate {
 export interface PrunePlan {
   pathGone: PruneCandidate[];
   sectionGone: PruneCandidate[];
+  pageGone: PruneCandidate[];
+  pageArchived: PruneCandidate[];
+  pageMoved: PruneCandidate[];
   explicit: PruneCandidate[];
   all: PruneCandidate[];
 }
@@ -125,6 +134,9 @@ export async function buildPrunePlan(input: {
 }): Promise<PrunePlan> {
   const pathGone: PruneCandidate[] = [];
   const sectionGone: PruneCandidate[] = [];
+  const pageGone: PruneCandidate[] = [];
+  const pageArchived: PruneCandidate[] = [];
+  const pageMoved: PruneCandidate[] = [];
   const explicit: PruneCandidate[] = [];
   const seen = new Set<string>();
 
@@ -221,8 +233,23 @@ export async function buildPrunePlan(input: {
     }
   }
 
-  const all = [...pathGone, ...sectionGone, ...explicit];
-  return { pathGone, sectionGone, explicit, all };
+  const all = [
+    ...pathGone,
+    ...sectionGone,
+    ...pageGone,
+    ...pageArchived,
+    ...pageMoved,
+    ...explicit,
+  ];
+  return {
+    pathGone,
+    sectionGone,
+    pageGone,
+    pageArchived,
+    pageMoved,
+    explicit,
+    all,
+  };
 }
 
 async function toExplicitCandidate(

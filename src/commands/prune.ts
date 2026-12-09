@@ -14,8 +14,13 @@ import {
   type PruneCandidate,
   type PrunePlan,
 } from "../seeder/prune-plan.js";
+import {
+  mergeExternalPrunePlan,
+  scanExternalAllowlist,
+} from "../seeder/external-prune.js";
 import { addTombstones } from "../seeder/tombstones.js";
 import { createJudge } from "../judge/index.js";
+import type { ExternalToolCaller } from "../external/index.js";
 import { OrtoError } from "../utils/errors.js";
 import { isInteractive, promptLine, promptMultiSelect } from "../utils/prompt.js";
 import {
@@ -39,6 +44,7 @@ export interface PruneOptions {
   plan?: string;
   apply?: boolean;
   allowDelete?: boolean;
+  callTool?: ExternalToolCaller;
 }
 
 export interface PruneResult {
@@ -50,6 +56,7 @@ export interface PruneResult {
   selected: PruneCandidate[];
   deleted: string[];
   failed: number;
+  warnings: string[];
 }
 
 export async function runPrune(
@@ -136,7 +143,7 @@ export async function runPrune(
   const documents = await client.listAllDocuments(config.bankId);
   const documentIds = documents.map((d) => d.id);
 
-  const plan = await buildPrunePlan({
+  const basePlan = await buildPrunePlan({
     projectRoot,
     documentIds,
     ...(options.documentId !== undefined
@@ -145,7 +152,26 @@ export async function runPrune(
     ...(options.source !== undefined ? { source: options.source } : {}),
   });
 
-  printPrunePlan({ plan, bankId: config.bankId, baseUrl, projectRoot, dryRun });
+  const externalScan = await scanExternalAllowlist({
+    projectRoot,
+    config,
+    ...(options.callTool !== undefined ? { callTool: options.callTool } : {}),
+  });
+  const plan = mergeExternalPrunePlan({
+    plan: basePlan,
+    documentIds,
+    checks: externalScan.checks,
+  });
+  const warnings = externalScan.warnings;
+
+  printPrunePlan({
+    plan,
+    bankId: config.bankId,
+    baseUrl,
+    projectRoot,
+    dryRun,
+    warnings,
+  });
 
   let selected: PruneCandidate[] = [];
 
@@ -171,6 +197,7 @@ export async function runPrune(
         selected: [],
         deleted: [],
         failed: 0,
+        warnings,
       };
     }
     const labels = plan.all.map(formatCandidateLabel);
@@ -196,6 +223,7 @@ export async function runPrune(
         selected: [],
         deleted: [],
         failed: 0,
+        warnings,
       };
     }
     const confirm = await promptLine(
@@ -212,6 +240,7 @@ export async function runPrune(
         selected: [],
         deleted: [],
         failed: 0,
+        warnings,
       };
     }
   }
@@ -232,6 +261,7 @@ export async function runPrune(
       selected,
       deleted: [],
       failed: 0,
+      warnings,
     };
   }
 
@@ -245,6 +275,7 @@ export async function runPrune(
       selected,
       deleted: [],
       failed: 0,
+      warnings,
     };
   }
 
@@ -311,6 +342,7 @@ export async function runPrune(
     selected,
     deleted,
     failed,
+    warnings,
   };
 }
 
@@ -336,6 +368,7 @@ function printPrunePlan(input: {
   baseUrl: string;
   projectRoot: string;
   dryRun: boolean;
+  warnings: string[];
 }): void {
   const prefix = input.dryRun ? "[dry-run] " : "";
   console.log(`${prefix}Prune for bank "${input.bankId}"`);
@@ -345,7 +378,18 @@ function printPrunePlan(input: {
 
   printGroup(prefix, "Source path gone", input.plan.pathGone);
   printGroup(prefix, "Section gone", input.plan.sectionGone);
+  printGroup(prefix, "External page gone", input.plan.pageGone);
+  printGroup(prefix, "External page archived", input.plan.pageArchived);
+  printGroup(prefix, "External page moved", input.plan.pageMoved);
   printGroup(prefix, "Explicit", input.plan.explicit);
+
+  if (input.warnings.length > 0) {
+    console.log(`${prefix}Warnings (${input.warnings.length}):`);
+    for (const warning of input.warnings) {
+      console.log(`  ${warning}`);
+    }
+    console.log("");
+  }
 
   if (input.plan.all.length === 0) {
     console.log(`${prefix}No prune candidates.`);
