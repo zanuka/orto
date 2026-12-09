@@ -263,7 +263,7 @@ Keep-and-connect control plane for [#104](https://github.com/zanuka/orto/issues/
   - [ ] `orto mcp`: wire shared banks a project reads beside its own bank ([#112](https://github.com/zanuka/orto/issues/112))
   - [ ] Audience guard: refuse knowledge whose readers are narrower than the bank's readers ([#110](https://github.com/zanuka/orto/issues/110))
 - [ ] External durable sources (beyond git repos)
-  - [ ] `orto import`: Markdown snapshots of external pages with source frontmatter ([#107](https://github.com/zanuka/orto/issues/107))
+  - [x] `orto import`: Markdown snapshots of external pages with source frontmatter ([#107](https://github.com/zanuka/orto/issues/107))
   - [ ] Prune external sources when a page is gone, archived, or moved ([#108](https://github.com/zanuka/orto/issues/108))
   - [ ] Content secret scan on the free path for sources without a file path ([#109](https://github.com/zanuka/orto/issues/109))
   - [x] Explore MCP-backed external sources (Notion, Confluence, Google Docs) ([#106](https://github.com/zanuka/orto/issues/106); recommendation: [docs/external-sources.md](./docs/external-sources.md))

@@ -1,5 +1,11 @@
+import {
+  containsInlineSecret,
+  redactInlineSecrets,
+} from "../scanner/content-secrets.js";
 import { isSensitiveRelativePath } from "../scanner/sensitive.js";
 import { OrtoError } from "../utils/errors.js";
+
+export { containsInlineSecret } from "../scanner/content-secrets.js";
 
 export const JEV_CHARS_PER_TOKEN = 4;
 export const JEV_STATE_QUESTION_TOKEN_BUDGET = 32_000;
@@ -17,32 +23,6 @@ export const JEV_OVERLAP_SUMMARY_MAX_CHARS = 400;
 export const JEV_DOCUMENT_ID_MAX_CHARS = 200;
 
 const TRUNCATION_MARKER = "\n[truncated]";
-const SECRET_WALK_MAX_DEPTH = 8;
-
-const SECRET_PATTERNS: ReadonlyArray<{ source: string; flags: string }> = [
-  { source: "-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----", flags: "" },
-  { source: "\\bsk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{16,}", flags: "" },
-  { source: "\\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}", flags: "" },
-  { source: "\\bAKIA[0-9A-Z]{16}\\b", flags: "" },
-  { source: "\\bgh[pousr]_[A-Za-z0-9]{20,}", flags: "" },
-  { source: "\\bgithub_pat_[A-Za-z0-9_]{20,}", flags: "" },
-  { source: "\\bxox[baprs]-[A-Za-z0-9-]{10,}", flags: "" },
-  { source: "\\bnpm_[A-Za-z0-9]{20,}", flags: "" },
-  {
-    source: "\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}",
-    flags: "",
-  },
-  {
-    source:
-      "\\b(?:postgres|postgresql|mysql|mongodb(?:\\+srv)?|redis|amqp|amqps):\\/\\/[^:\\s'\"]+:[^@\\s'\"]+@",
-    flags: "i",
-  },
-  {
-    source:
-      "\\b(?:api[_-]?key|apikey|secret|access[_-]?token|auth[_-]?token|password|passwd)\\b\\s*[=:]\\s*['\"]?[A-Za-z0-9_./+=-]{12,}",
-    flags: "i",
-  },
-];
 
 export interface JevOverlap {
   id?: string;
@@ -89,48 +69,12 @@ export interface JevDispatchLog {
   message: string;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function secretPatterns(extraFlags: string): RegExp[] {
-  return SECRET_PATTERNS.map(
-    (pattern) => new RegExp(pattern.source, `${pattern.flags}${extraFlags}`),
-  );
-}
-
-export function containsInlineSecret(value: unknown, depth = 0): boolean {
-  if (depth > SECRET_WALK_MAX_DEPTH) {
-    return true;
-  }
-  if (typeof value === "string") {
-    return secretPatterns("").some((pattern) => pattern.test(value));
-  }
-  if (Array.isArray(value)) {
-    return value.some((item) => containsInlineSecret(item, depth + 1));
-  }
-  if (isRecord(value)) {
-    return Object.values(value).some((item) =>
-      containsInlineSecret(item, depth + 1),
-    );
-  }
-  return false;
-}
-
-function redactSecrets(text: string): string {
-  let out = text;
-  for (const pattern of secretPatterns("g")) {
-    out = out.replace(pattern, "[redacted]");
-  }
-  return out;
-}
-
 function displayPath(path: string): string {
   if (path === "") {
     return "(empty path)";
   }
   if (containsInlineSecret(path)) {
-    return redactSecrets(path);
+    return redactInlineSecrets(path);
   }
   return path;
 }
@@ -256,6 +200,10 @@ export function buildJevState(input: JevStateCandidate): JevStateBuild {
   }
 
   return { ok: true, state: fitJevState(state) };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function readPath(state: unknown): string | undefined {

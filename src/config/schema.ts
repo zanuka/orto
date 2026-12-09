@@ -54,6 +54,40 @@ export const ScannerConfigSchema = z.object({
     .optional(),
 });
 
+export const EXTERNAL_PROVIDERS = ["notion", "confluence", "gdocs"] as const;
+
+export const ExternalMcpServerSchema = z.object({
+  serverName: z.string().min(1),
+});
+
+export const ExternalAllowlistEntrySchema = z.object({
+  id: z.string().min(1),
+  provider: z.enum(EXTERNAL_PROVIDERS),
+  url: z.string().url(),
+  mcp: z.enum(EXTERNAL_PROVIDERS),
+  snapshotPath: z
+    .string()
+    .min(1)
+    .refine(
+      (value) =>
+        !value.startsWith("/") &&
+        !value.includes("..") &&
+        /\.(md|markdown|mdx)$/i.test(value),
+      "snapshotPath must be a repo-relative markdown path",
+    ),
+});
+
+export const ExternalSourcesSchema = z.object({
+  mcp: z
+    .object({
+      notion: ExternalMcpServerSchema.optional(),
+      confluence: ExternalMcpServerSchema.optional(),
+      gdocs: ExternalMcpServerSchema.optional(),
+    })
+    .default({}),
+  allowlist: z.array(ExternalAllowlistEntrySchema).default([]),
+});
+
 export const OrtoConfigSchema = z.object({
   version: z.literal(1),
   name: z.string().min(1),
@@ -68,6 +102,7 @@ export const OrtoConfigSchema = z.object({
   scanner: ScannerConfigSchema.optional(),
   judge: JudgeConfigSchema.optional(),
   bankTemplate: BankTemplateConfigSchema.optional(),
+  externalSources: ExternalSourcesSchema.optional(),
 });
 
 export type DockerConfig = z.infer<typeof DockerConfigSchema>;
@@ -77,6 +112,12 @@ export type JudgeDecisionsConfigSchema = z.infer<typeof JudgeDecisionsSchema>;
 export type JudgeConfig = z.infer<typeof JudgeConfigSchema>;
 export type BankTemplateConfig = z.infer<typeof BankTemplateConfigSchema>;
 export type ScannerConfig = z.infer<typeof ScannerConfigSchema>;
+export type ExternalMcpServer = z.infer<typeof ExternalMcpServerSchema>;
+export type ExternalAllowlistEntry = z.infer<
+  typeof ExternalAllowlistEntrySchema
+>;
+export type ExternalSourcesConfig = z.infer<typeof ExternalSourcesSchema>;
+export type ExternalProvider = (typeof EXTERNAL_PROVIDERS)[number];
 export type OrtoConfig = z.infer<typeof OrtoConfigSchema>;
 export type ExtractionAggressivenessConfig =
   (typeof EXTRACTION_AGGRESSIVENESS)[number];

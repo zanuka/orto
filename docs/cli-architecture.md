@@ -100,12 +100,13 @@ flowchart TD
 | `src/commands/` | Command orchestration + user-facing output |
 | `src/project/` | Project root detection, git commit lookup, worktree detection, captain-home registry |
 | `src/config/` | Paths, Zod schema, load/save `.orto/config.json` + `share.json`, deployment profiles, connection resolution |
-| `src/scanner/` | Find durable docs (default README, STRATEGY.md / VISION.md, docs/**, ADRs, or `scanner.include` / `exclude` / `extensions`); skip `AGENTS.md`; `store`'s stricter denylist |
+| `src/scanner/` | Find durable docs (default README, STRATEGY.md / VISION.md, docs/**, ADRs, or `scanner.include` / `exclude` / `extensions`); skip `AGENTS.md`; `store`'s stricter denylist; free-path content secret helper (`content-secrets.ts`, used by `orto import` before write; full extract/retain wiring is [#109](https://github.com/zanuka/orto/issues/109)) |
+| `src/external/` | MCP client adapters for optional external sources (Notion / Confluence / Google Docs): harness mcp.json resolution, read contract, provider mappers |
 | `src/extractor/` | Conservative heuristics → candidate facts + provenance |
 | `src/providers/hindsight/` | Bank template, mental-model helpers, HTTP retain / list / delete / bank-apply / mental-model client |
 | `src/judge/` | Opt-in `Judge` port (`off` / `heuristic` / `jev`); `buildJevState` skips denylisted paths and inline secrets and caps state before the TypeSafe HTTP call; `seed --judge jev` runs the relevance gate, the knowledge-kind choice, retain-tag Choices (`layer` / `domain` / `stability` from `retain-tags.json`), a contradiction check, and `contains_secret` / `contains_pii` once per `document_id` (kind criteria in `knowledge-kinds.json`; up to 5 observation summaries). Confident supersedes or contradicts stamps observation metadata and does not delete the old item. A confident secret or personal-data answer is not retained. Citation then previews Hindsight's extracted facts (read-only) and asks once per section whether each fact is in the source. A high-confidence unsupported fact is not retained. `judgeWatcherGate` answers `durable_claim_changed` and `behavior_delta` for a future watch loop; there is no default `watch` CLI. `judgeMcpRetain` gates mid-session MCP retain (`allow` / `deny` / `suggest_seed_instead`) with a judge-off heuristic deny for chat-shaped payloads. `judgeRecallRanked` / `packRecallContext` optionally rerank recalled passages before context stuffing (`rank: true`); default packing stays pass-through. `judgeRecallVerified` optionally marks recalled passages `stale` when the source excerpt contradicts them (`verify: true` / `ORTO_JEV_RECALL_VERIFY`); default off. `judgeLookupRoute` optionally chooses `mental_model` | `reflect` | `recall` for an agent question (`route: true` / `ORTO_JEV_LOOKUP_ROUTE`); default off; harnesses call the matching Hindsight API. `judgeNeedsBank` optionally asks Noul `needs_project_bank` for any harness task request (`needsBank: true` / `ORTO_JEV_NEEDS_BANK`); default off; Firstmate MCP notes also document the gate. `judgeTaskFollowup` optionally asks Choice `followup` (`retain_to_bank` | `pr_only` | `both`) after a PR/merge/task summary (`followup: true` / `ORTO_JEV_TASK_FOLLOWUP`); default off; queues `orto store`/`seed`, never MCP-retain. `judgeEscalateDispatch` optionally asks Noul `needs_captain` + Choice `crewmate` from a provided charter list (`dispatch: true` / `ORTO_JEV_ESCALATE_DISPATCH`); default off; never invents crewmates. `judgeScoutSeedability` optionally gates scout/investigation reports (`scoutSeed: true` / `ORTO_JEV_SCOUT_SEEDABILITY`); default off; durable → queue store/seed, scratch → skip. `judgeBankRoute` optionally chooses a configured company-brain bank (`routeBanks: true` / `ORTO_JEV_BANK_ROUTE`); default off; fewer than two banks never prompts and seed keeps `in_scope`. `judgeDestinationKind` optionally chooses `institutional` | `personal_preference` | `temporal_episode` (`destinationKind: true` / `ORTO_JEV_DESTINATION_KIND`); default off; unconfigured Mem0 or Graphiti falls back to Hindsight with a warning; bank routing runs only when the provider stays Hindsight. `judgeShareSafety` gates `orto share --profile public|hindsight-cloud --judge jev`; share without `--judge` keeps Phase 4 checks. `pnpm eval:judge` scores offline keep/skip against the golden set with recorded answers; live Jev is `ORTO_EVAL_JUDGE_LIVE=1` only. `judgeAuditItem` asks `still_supported_by_repo`, `superseded`, and an `action` choice for `orto audit --judge jev`, then `biasAuditByLayer` applies layer-specific aging. `judgeMentalModelFreshness` asks `model_still_answers_source_query`, `new_evidence_since_refresh`, and leave/refresh/retarget_query/archive for pinned models. `judgeMissionFit` scores generated bank mission/directives on `configure --judge jev`. Hindsight code must not import TypeSafe |
 | `src/watcher/` | Seed enqueue helper for the high-signal gate (`collectSeedEnqueue`). No filesystem watcher and no CLI command yet |
-| `src/seeder/` | Prepare retain payload, incremental manifest, prune planner, audit plan writer, tombstones (shared by `seed`, `store`, `audit`, `prune`) |
+| `src/seeder/` | Prepare retain payload, incremental manifest, external revision state, prune planner, audit plan writer, tombstones (shared by `seed`, `store`, `audit`, `prune`, `import`) |
 | `src/integration/` | MCP URL + harness snippets + AGENTS/Cursor rule emitters + Firstmate `project-bank` skill |
 | `src/docker/` | Local Hindsight Docker run/stop/status plans |
 | `src/utils/` | Shared FS helpers and actionable errors |
@@ -124,6 +125,7 @@ node dist/cli.js seed --dry-run
 node dist/cli.js seed
 node dist/cli.js store --dry-run
 node dist/cli.js store --yes
+node dist/cli.js import <url> --add --to docs/external/page.md --dry-run
 node dist/cli.js prune --dry-run
 node dist/cli.js share --profile local
 node dist/cli.js mcp
@@ -137,6 +139,7 @@ node dist/cli.js mcp --write --dry-run
 | `bank apply` | Create/update bank + directives + mental models from the template (`--dry-run`) |
 | `share` | Write/validate `.orto/share.json` deployment profile (local/LAN/VPN/public/cloud) |
 | `docs list` | Flat bank document inventory for scripts |
+| `import` | Opt-in MCP client: fetch an allowlisted external page (or `--add` adopt), write a Markdown snapshot with source frontmatter; no retain. Unchanged revision is a no-op |
 | `docker` | Print or run a local Hindsight container (`up` / `down` / `status` / `print` / `upgrade`); skipped under Cloud profile |
 | `seed --dry-run` | Scan + extract; print candidates; no retain. `--judge jev` prints the relevance gate, calls TypeSafe, and may recall up to 5 observation summaries and preview extracted facts (both read-only). `--budget N` prints the ranked queue and a cutoff |
 | `seed` | Retain candidates into Hindsight; update local seed manifest. Prints the plan, per-section progress with a time estimate, and a summary; asks yes/no questions on a TTY (see below); exits non-zero when a section failed or nothing was retained |
@@ -437,7 +440,7 @@ node dist/cli.js --help
 - Single provider path: Hindsight first
 - Single bank per project config (multi-bank CLI is later; one Docker server can already host many banks)
 - Optional Jev judgment layer (Phase 7): seed relevance gate, knowledge-kind taxonomy, the contradiction check, the secret / personal-data second pass, and citation support are shipped. Prune annotation is not wired yet
-- External durable sources (Notion, Confluence, Google Docs) are explored but not implemented: import-first MCP client path documented in [external sources](./external-sources.md); build starts at [#107](https://github.com/zanuka/orto/issues/107)
+- External durable sources: `orto import` ships ([#107](https://github.com/zanuka/orto/issues/107)); prune page-gone / archived / moved ([#108](https://github.com/zanuka/orto/issues/108)) and full free-path secret scan before every extract/retain ([#109](https://github.com/zanuka/orto/issues/109)) are still open. Default path stays git-only until `externalSources` is configured. See [external sources](./external-sources.md).
 
 ## Related docs
 
@@ -449,7 +452,7 @@ node dist/cli.js --help
 - [Phase 5 dogfood gaps](./phase-5-dogfood-gaps.md): zanuka-web `store` ops path; bank-doc list/delete parity
 - [Sensitive data](./sensitive-data.md): allowlist/denylist so secrets and noise stay out of banks
 - [Coding-agent bridge](./coding-agent-bridge.md): prompt-only store handoff and queue-until-quiet
-- [External sources](./external-sources.md): MCP-backed Notion / Confluence / Google Docs explore (#106)
+- [External sources](./external-sources.md): MCP-backed Notion / Confluence / Google Docs import path (#106 explore, #107 `orto import`)
 - [AGENTS.md](../AGENTS.md): principles for humans and agents
 - [ROADMAP.md](../ROADMAP.md): phased plan
 - [CONTRIBUTING.md](../CONTRIBUTING.md): PR / setup conventions
