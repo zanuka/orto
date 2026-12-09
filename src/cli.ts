@@ -23,6 +23,11 @@ import { runStoreCommand } from "./commands/store.js";
 import { printBankApplyResult, runBankApply } from "./commands/bank.js";
 import { printShareResult, runShare } from "./commands/share.js";
 import { printDocsListResult, runDocsList } from "./commands/docs.js";
+import {
+  parseImportProvider,
+  printImportResult,
+  runImport,
+} from "./commands/import.js";
 import { runStatusCommand } from "./commands/status.js";
 import {
   addJudgeCliOptions,
@@ -293,6 +298,53 @@ async function main(): Promise<void> {
           ...(opts.apiKey !== undefined ? { apiKey: opts.apiKey } : {}),
         });
         printDocsListResult(result);
+      },
+    );
+
+  program
+    .command("import")
+    .description(
+      "Import an allowlisted external page as a Markdown snapshot (MCP client; no retain)",
+    )
+    .argument("<urlOrId>", "Page URL or externalSources.allowlist id")
+    .option(
+      "--to <path>",
+      "Repo-relative markdown snapshot path (required with --add)",
+    )
+    .option(
+      "--provider <name>",
+      "External provider: notion | confluence | gdocs",
+    )
+    .option(
+      "--add",
+      "Explicitly adopt the URL onto externalSources.allowlist, then import",
+    )
+    .option("--force", "Rewrite even when the source revision is unchanged")
+    .option(
+      "--dry-run",
+      "Preview target path and frontmatter without writing config, snapshot, or revision state",
+    )
+    .action(
+      async (
+        urlOrId: string,
+        opts: {
+          to?: string;
+          provider?: string;
+          add?: boolean;
+          force?: boolean;
+          dryRun?: boolean;
+        },
+      ) => {
+        const provider = parseImportProvider(opts.provider);
+        const result = await runImport({
+          urlOrId,
+          ...(opts.to !== undefined ? { to: opts.to } : {}),
+          ...(provider !== undefined ? { provider } : {}),
+          add: Boolean(opts.add),
+          force: Boolean(opts.force),
+          dryRun: Boolean(opts.dryRun),
+        });
+        printImportResult(result);
       },
     );
 

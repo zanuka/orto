@@ -183,6 +183,97 @@ describe("OrtoConfigSchema", () => {
       }),
     ).toThrow();
   });
+
+  it("accepts optional externalSources", () => {
+    const parsed = OrtoConfigSchema.parse({
+      version: 1,
+      name: "fixture",
+      provider: "hindsight",
+      bankId: "fixture",
+      root: ".",
+      createdAt: new Date().toISOString(),
+      externalSources: {
+        mcp: {
+          notion: { serverName: "notion" },
+          confluence: { serverName: "atlassian" },
+        },
+        allowlist: [
+          {
+            id: "ext:notion:abc123",
+            provider: "notion",
+            url: "https://www.notion.so/Architecture-abc123",
+            mcp: "notion",
+            snapshotPath: "docs/external/architecture.md",
+          },
+        ],
+      },
+    });
+    expect(parsed.externalSources?.mcp.notion?.serverName).toBe("notion");
+    expect(parsed.externalSources?.allowlist).toHaveLength(1);
+    expect(parsed.externalSources?.allowlist[0]?.snapshotPath).toBe(
+      "docs/external/architecture.md",
+    );
+  });
+
+  it("defaults externalSources allowlist and mcp when omitted inside the block", () => {
+    const parsed = OrtoConfigSchema.parse({
+      version: 1,
+      name: "fixture",
+      provider: "hindsight",
+      bankId: "fixture",
+      root: ".",
+      createdAt: new Date().toISOString(),
+      externalSources: {},
+    });
+    expect(parsed.externalSources?.mcp).toEqual({});
+    expect(parsed.externalSources?.allowlist).toEqual([]);
+  });
+
+  it("rejects absolute or non-markdown snapshotPath", () => {
+    expect(() =>
+      OrtoConfigSchema.parse({
+        version: 1,
+        name: "fixture",
+        provider: "hindsight",
+        bankId: "fixture",
+        root: ".",
+        createdAt: new Date().toISOString(),
+        externalSources: {
+          allowlist: [
+            {
+              id: "ext:notion:abc",
+              provider: "notion",
+              url: "https://www.notion.so/page-abc",
+              mcp: "notion",
+              snapshotPath: "/tmp/secret.md",
+            },
+          ],
+        },
+      }),
+    ).toThrow();
+
+    expect(() =>
+      OrtoConfigSchema.parse({
+        version: 1,
+        name: "fixture",
+        provider: "hindsight",
+        bankId: "fixture",
+        root: ".",
+        createdAt: new Date().toISOString(),
+        externalSources: {
+          allowlist: [
+            {
+              id: "ext:notion:abc",
+              provider: "notion",
+              url: "https://www.notion.so/page-abc",
+              mcp: "notion",
+              snapshotPath: "docs/external/page.txt",
+            },
+          ],
+        },
+      }),
+    ).toThrow();
+  });
 });
 
 describe("slugify / normalizeResourceName", () => {

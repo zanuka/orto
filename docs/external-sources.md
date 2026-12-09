@@ -1,7 +1,7 @@
 # External Durable Sources through MCP Clients
 
-This document records the exploration recommendation for [issue #106](https://github.com/zanuka/orto/issues/106).
-It answers which MCP servers Orto should treat as first-class readers, what read and revision contract adapters must satisfy, and how adopted external pages fit into config and the existing seed/store path.
+This document records the exploration recommendation for [issue #106](https://github.com/zanuka/orto/issues/106) and the shipped [`orto import`](https://github.com/zanuka/orto/issues/107) path.
+It answers which MCP servers Orto treats as first-class readers, what read and revision contract adapters must satisfy, and how adopted external pages fit into config and the existing seed/store path.
 
 ## Recommendation Summary
 
@@ -9,9 +9,35 @@ Ship an **import-first, MCP-client-only, allowlist-gated** path.
 
 - Orto acts as an MCP **client** of Notion, Confluence, and Google Docs servers the operator already runs.
 - Orto never vendors SaaS API clients and never stores those credentials in `.orto/` config.
-- The first build step is [`orto import`](https://github.com/zanuka/orto/issues/107): fetch a page through MCP, write a Markdown snapshot into the repo with source frontmatter, review it in a normal PR, then retain via `seed` / `store`.
+- [`orto import`](https://github.com/zanuka/orto/issues/107) is shipped: fetch a page through MCP, write a Markdown snapshot into the repo with source frontmatter, review it in a normal PR, then retain via `seed` / `store`.
 - Direct retain from MCP into the bank without a repo snapshot is out of scope for v1.
 - Default path stays git-only until the operator opts into `externalSources`.
+
+## Shipped usage (`orto import`)
+
+1. Configure harness MCP servers (Cursor `mcp.json` or `ORTO_MCP_CONFIG`). Put only server names in `.orto/config.json`:
+
+```json
+{
+  "externalSources": {
+    "mcp": {
+      "notion": { "serverName": "notion" }
+    },
+    "allowlist": []
+  }
+}
+```
+
+2. Adopt and import explicitly (never silent):
+
+```bash
+orto import https://www.notion.so/... --add --to docs/external/architecture.md --dry-run
+orto import https://www.notion.so/... --add --to docs/external/architecture.md
+```
+
+3. Re-import by URL or allowlist id (`ext:notion:...`). An unchanged `source_revision` is a no-op unless `--force`.
+4. Review the snapshot in a PR, then `orto store --add-files docs/external/architecture.md` (or include the path in `store.allowlist`) before retain.
+5. Secret-bearing page bodies are refused before write. Import never retains into the bank.
 
 ```text
 User MCP servers
@@ -133,8 +159,8 @@ Extend the seed manifest or a sibling file:
 ## Import-First Flow and Store Allowlist
 
 1. Operator configures MCP server names under `externalSources.mcp` (no secrets in Orto).
-2. Operator proposes an external page onto `externalSources.allowlist` (explicit adopt).
-3. `orto import <url>` (or import by allowlist id) reads through MCP, runs the free-path content secret scan ([#109](https://github.com/zanuka/orto/issues/109)), and writes Markdown with frontmatter:
+2. Operator adopts an external page onto `externalSources.allowlist` (explicit `--add`, never silent).
+3. `orto import <url>` (or import by allowlist id) reads through MCP, runs the import write-gate content secret scan (scanner helper; full extract/retain wiring remains [#109](https://github.com/zanuka/orto/issues/109)), and writes Markdown with frontmatter:
 
    ```yaml
    ---
@@ -163,7 +189,7 @@ Non-markdown native formats are an adapter problem, not an extractor fork.
 
 | Issue | Role |
 |-------|------|
-| [#107](https://github.com/zanuka/orto/issues/107) | First implementation: `orto import`, frontmatter, revision no-op, secret scan before write, MCP adapter spike owned here |
+| [#107](https://github.com/zanuka/orto/issues/107) | Shipped: `orto import`, frontmatter, revision no-op, secret scan before write, MCP adapters in `src/external/` |
 | [#108](https://github.com/zanuka/orto/issues/108) | Prune page-gone / archived / moved; unreachable is a warning |
 | [#109](https://github.com/zanuka/orto/issues/109) | Content secret scan on the free path for sources without a file path |
 | [#110](https://github.com/zanuka/orto/issues/110) | Refuse knowledge whose readers are narrower than the bank's readers |
