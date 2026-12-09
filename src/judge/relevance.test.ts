@@ -475,6 +475,8 @@ describe("judgeSeedRelevance", () => {
       skippedUnchanged: 0,
       skippedEmpty: 0,
       skippedTombstoned: 0,
+      skippedSecrets: 0,
+      secretSkipPaths: [],
     };
     const applied = applyRelevanceRows(prepared, rows);
     expect(rows.map((row) => [row.fact.id, row.action, row.heuristicVsJev])).toEqual([
@@ -530,6 +532,8 @@ describe("judgeSeedRelevance", () => {
       skippedUnchanged: 0,
       skippedEmpty: 1,
       skippedTombstoned: 0,
+      skippedSecrets: 0,
+      secretSkipPaths: [],
     };
     const applied = applyRelevanceRows(prepared, rows);
     expect(rows[0]?.action).toBe("retain");
@@ -669,6 +673,8 @@ describe("knowledge kind on the relevance call", () => {
       skippedUnchanged: 0,
       skippedEmpty: 0,
       skippedTombstoned: 0,
+      skippedSecrets: 0,
+      secretSkipPaths: [],
     };
     const applied = applyRelevanceRows(prepared, [
       { fact: architecture, heuristicKept: true, ...decision },

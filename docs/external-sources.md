@@ -162,7 +162,7 @@ Extend the seed manifest or a sibling file:
 
 1. Operator configures MCP server names under `externalSources.mcp` (no secrets in Orto).
 2. Operator adopts an external page onto `externalSources.allowlist` (explicit `--add`, never silent).
-3. `orto import <url>` (or import by allowlist id) reads through MCP, runs the import write-gate content secret scan (scanner helper; full extract/retain wiring remains [#109](https://github.com/zanuka/orto/issues/109)), and writes Markdown with frontmatter:
+3. `orto import <url>` (or import by allowlist id) reads through MCP, runs the import write-gate content secret scan, and writes Markdown with frontmatter:
 
    ```yaml
    ---
@@ -193,7 +193,7 @@ Non-markdown native formats are an adapter problem, not an extractor fork.
 |-------|------|
 | [#107](https://github.com/zanuka/orto/issues/107) | Shipped: `orto import`, frontmatter, revision no-op, secret scan before write, MCP adapters in `src/external/` |
 | [#108](https://github.com/zanuka/orto/issues/108) | Shipped: prune page-gone / archived / moved via MCP re-check; unreachable is a warning; status drift requires the page to still resolve |
-| [#109](https://github.com/zanuka/orto/issues/109) | Content secret scan on the free path for sources without a file path |
+| [#109](https://github.com/zanuka/orto/issues/109) | Shipped: free-path content secret scan before import write and before seed/store retain (no judge required) |
 | [#110](https://github.com/zanuka/orto/issues/110) | Refuse knowledge whose readers are narrower than the bank's readers |
 
 No separate adapter issue is filed.

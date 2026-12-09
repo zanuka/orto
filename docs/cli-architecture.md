@@ -100,7 +100,7 @@ flowchart TD
 | `src/commands/` | Command orchestration + user-facing output |
 | `src/project/` | Project root detection, git commit lookup, worktree detection, captain-home registry |
 | `src/config/` | Paths, Zod schema, load/save `.orto/config.json` + `share.json`, deployment profiles, connection resolution |
-| `src/scanner/` | Find durable docs (default README, STRATEGY.md / VISION.md, docs/**, ADRs, or `scanner.include` / `exclude` / `extensions`); skip `AGENTS.md`; `store`'s stricter denylist; free-path content secret helper (`content-secrets.ts`, used by `orto import` before write; full extract/retain wiring is [#109](https://github.com/zanuka/orto/issues/109)) |
+| `src/scanner/` | Find durable docs (default README, STRATEGY.md / VISION.md, docs/**, ADRs, or `scanner.include` / `exclude` / `extensions`); skip `AGENTS.md`; `store`'s stricter denylist; free-path content secret scan (`content-secrets.ts`) before import write and before seed/store retain ([#109](https://github.com/zanuka/orto/issues/109)) |
 | `src/external/` | MCP client adapters for optional external sources (Notion / Confluence / Google Docs): harness mcp.json resolution, read contract, provider mappers |
 | `src/extractor/` | Conservative heuristics → candidate facts + provenance |
 | `src/providers/hindsight/` | Bank template, mental-model helpers, HTTP retain / list / delete / bank-apply / mental-model client |
@@ -440,7 +440,7 @@ node dist/cli.js --help
 - Single provider path: Hindsight first
 - Single bank per project config (multi-bank CLI is later; one Docker server can already host many banks)
 - Optional Jev judgment layer (Phase 7): seed relevance gate, knowledge-kind taxonomy, the contradiction check, the secret / personal-data second pass, and citation support are shipped. Prune annotation is not wired yet
-- External durable sources: `orto import` ([#107](https://github.com/zanuka/orto/issues/107)) and prune page-gone / archived / moved ([#108](https://github.com/zanuka/orto/issues/108)) ship; full free-path secret scan before every extract/retain ([#109](https://github.com/zanuka/orto/issues/109)) is still open. Unreachable MCP reads are warnings, never delete candidates. Default path stays git-only until `externalSources` is configured. See [external sources](./external-sources.md).
+- External durable sources: `orto import` ([#107](https://github.com/zanuka/orto/issues/107)), prune page-gone / archived / moved ([#108](https://github.com/zanuka/orto/issues/108)), and free-path content secret scan before seed/store retain ([#109](https://github.com/zanuka/orto/issues/109)) ship. Unreachable MCP reads are warnings, never delete candidates. Default path stays git-only until `externalSources` is configured. See [external sources](./external-sources.md).
 
 ## Related docs
 

@@ -1,4 +1,4 @@
-import { containsInlineSecret } from "./state.js";
+import { formatSecretSkipWarning as formatScannerSecretSkipWarning } from "../scanner/content-secrets.js";
 import type { NoulQuestion } from "./types.js";
 
 export function safetyQuestions(): Record<string, NoulQuestion> {
@@ -26,6 +26,5 @@ export function safetyQuestions(): Record<string, NoulQuestion> {
 }
 
 export function formatSecretSkipWarning(path: string): string {
-  const shown = containsInlineSecret(path) ? "(path redacted)" : path;
-  return `Warning: skipped ${shown}: section contains a secret. The secret text was not printed.`;
+  return formatScannerSecretSkipWarning(path);
 }
