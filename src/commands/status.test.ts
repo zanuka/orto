@@ -148,4 +148,69 @@ describe("runStatus", () => {
     expect(result.drift.sampled).toBe(50);
     expect(result.drift.supported).toBe(50);
   });
+
+  it("counts external snapshot memories unsupported when the page is gone", async () => {
+    const root = await tempProject();
+    const pageId = "abcd1234abcd1234abcd1234abcd1234";
+    const pageUrl = `https://www.notion.so/Architecture-${pageId}`;
+    const snapshot = "docs/external/architecture.md";
+    await mkdir(join(root, "docs", "external"), { recursive: true });
+    await writeFile(
+      join(root, "docs", "external", "architecture.md"),
+      "# Goal\n\nExternal durable architecture notes for the company brain.\n",
+      "utf8",
+    );
+    await writeFile(
+      join(root, ".orto", "config.json"),
+      JSON.stringify({
+        version: 1,
+        name: "fixture",
+        provider: "hindsight",
+        bankId: "fixture",
+        root: ".",
+        createdAt: "2026-11-01T00:00:00.000Z",
+        hindsightBaseUrl: "http://localhost:8888",
+        externalSources: {
+          mcp: { notion: { serverName: "notion" } },
+          allowlist: [
+            {
+              id: `ext:notion:${pageId}`,
+              provider: "notion",
+              url: pageUrl,
+              mcp: "notion",
+              snapshotPath: snapshot,
+            },
+          ],
+        },
+      }),
+      "utf8",
+    );
+
+    const result = await runStatus({
+      cwd: root,
+      dryRun: true,
+      sampledAt: "2026-12-09T15:00:00.000Z",
+      apiKey: "test-key",
+      documents: [
+        { id: "orto:docs/adr/0001-local.md#decision" },
+        { id: `orto:${snapshot}#goal` },
+      ],
+      callTool: async () => ({
+        status: "gone",
+        metadata: {
+          id: pageId,
+          url: pageUrl,
+          last_edited_time: "2026-12-06T21:00:00.000Z",
+          title: "Architecture",
+        },
+      }),
+    });
+
+    expect(formatDriftLine(result.drift)).toBe(
+      "Drift: 1/2 supported (50%) as of 2026-12-09",
+    );
+    expect(result.drift.samples.find((s) => s.id.includes(snapshot))?.supported).toBe(
+      false,
+    );
+  });
 });

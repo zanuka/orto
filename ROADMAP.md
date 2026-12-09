@@ -264,7 +264,7 @@ Keep-and-connect control plane for [#104](https://github.com/zanuka/orto/issues/
   - [ ] Audience guard: refuse knowledge whose readers are narrower than the bank's readers ([#110](https://github.com/zanuka/orto/issues/110))
 - [ ] External durable sources (beyond git repos)
   - [x] `orto import`: Markdown snapshots of external pages with source frontmatter ([#107](https://github.com/zanuka/orto/issues/107))
-  - [ ] Prune external sources when a page is gone, archived, or moved ([#108](https://github.com/zanuka/orto/issues/108))
+  - [x] Prune external sources when a page is gone, archived, or moved ([#108](https://github.com/zanuka/orto/issues/108))
   - [ ] Content secret scan on the free path for sources without a file path ([#109](https://github.com/zanuka/orto/issues/109))
   - [x] Explore MCP-backed external sources (Notion, Confluence, Google Docs) ([#106](https://github.com/zanuka/orto/issues/106); recommendation: [docs/external-sources.md](./docs/external-sources.md))
 - [ ] Lightweight inspection UI (optional, later)

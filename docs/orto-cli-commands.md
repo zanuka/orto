@@ -422,15 +422,22 @@ orto prune --document-id 'orto:docs/dev/foo.md#some-section' --yes
 |-------|---------|
 | Source path gone | Bank doc / section whose source file is no longer on disk |
 | Section gone | Source still exists, but extraction no longer emits that `orto:<path>#<section>` id |
+| External page gone | Adopted external page returns gone / 404 through MCP |
+| External page archived | Adopted external page is archived through MCP |
+| External page moved | Adopted external page moved to a new URL for the same page id |
 | Explicit | `--source` / `--document-id` supplied by the operator |
 
 Legacy bare path ids (for example `docs/foo.md`) that still exist on disk are **not** auto-candidates.
 Use `--document-id` or `--source` to retire them after section coverage.
 Do not treat all `orto:` ids as stale merely because they are not bare paths.
 
+External page groups re-check `externalSources.allowlist` through the same MCP read path as `orto import`.
+Unreachable MCP / auth failures are printed as warnings and are never delete candidates.
+`orto status` counts memories from those snapshot paths as supported only when the remote page still resolves (`ok`).
+
 ### Safety
 
-- `--dry-run` lists groups with stable `document_id`s and provenance. It may call Hindsight list APIs. It never deletes or writes tombstones.
+- `--dry-run` lists groups with stable `document_id`s and provenance. It may call Hindsight list APIs and MCP reads for adopted external pages. It never deletes or writes tombstones.
 - Non-interactive runs require `--source` or `--document-id` plus `--yes`.
 - TTY runs multi-select candidates, then confirm before delete.
 - Apply deletes the chosen documents (and linked memories) via Hindsight `DELETE .../documents/{document_id}`.
@@ -473,7 +480,7 @@ Re-applying the same plan is idempotent.
 When a project still has a legacy path-id seeder alongside Orto section ids:
 
 1. Keep day-to-day retain on `orto store` (allowlist-gated).
-2. After store covers the current sections, run `orto prune --dry-run` and review path-gone / section-gone groups.
+2. After store covers the current sections, run `orto prune --dry-run` and review path-gone / section-gone / page-gone groups.
 3. Retire stale path ids **per file** with `--document-id` or `--source` plus `--yes` after section coverage and a recall smoke check.
 4. Do not mass-wipe path ids, and do not prune with a `orto:` prefix as if those ids were bare paths on disk.
 
@@ -514,7 +521,9 @@ Re-import with an unchanged revision is a no-op unless `--force`.
 Secret-bearing page bodies are refused before write.
 
 Providers today: Notion, Confluence, Google Docs (MCP client adapters in `src/external/`).
-Prune for gone / archived / moved pages is still [#108](https://github.com/zanuka/orto/issues/108).
+`orto prune --dry-run` re-checks adopted pages and lists page-gone / page-archived / page-moved groups.
+Unreachable MCP reads are warnings, never delete candidates.
+`orto status` counts an external snapshot memory as supported only when the page still resolves.
 
 Full design and config shape: [external sources](./external-sources.md).
 

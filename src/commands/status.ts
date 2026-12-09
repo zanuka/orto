@@ -4,6 +4,7 @@ import {
   assertApiKeyForConnection,
   resolveProjectConnection,
 } from "../config/connection.js";
+import type { OrtoConfig } from "../config/schema.js";
 import { bankTemplatePath } from "../config/paths.js";
 import {
   clampDriftSample,
@@ -21,7 +22,13 @@ import {
   type DocumentSummary,
 } from "../providers/hindsight/client.js";
 import type { HindsightBankTemplate } from "../providers/hindsight/types.js";
+import type { ExternalToolCaller } from "../external/index.js";
 import { buildAuditItems } from "../seeder/audit-plan.js";
+import {
+  findAllowlistEntryForSourcePath,
+  scanExternalAllowlist,
+  type ExternalPruneCheck,
+} from "../seeder/external-prune.js";
 import { parseDocumentId } from "../seeder/prune-plan.js";
 import {
   formatAgeMinutes,
@@ -44,6 +51,7 @@ export interface StatusOptions {
   documents?: readonly DocumentSummary[];
   listDocuments?: (bankId: string, limit: number) => Promise<DocumentSummary[]>;
   sampledAt?: string;
+  callTool?: ExternalToolCaller;
 }
 
 export interface StatusResult {
@@ -53,6 +61,7 @@ export interface StatusResult {
   dryRun: boolean;
   drift: DriftSummary;
   storeQueue: QueueStatusSummary;
+  warnings: string[];
 }
 
 export async function runStatus(options: StatusOptions = {}): Promise<StatusResult> {
@@ -82,6 +91,18 @@ export async function runStatus(options: StatusOptions = {}): Promise<StatusResu
     ...(apiKey !== undefined ? { apiKey } : {}),
   });
 
+  const externalScan = await scanExternalAllowlist({
+    projectRoot,
+    config,
+    ...(options.callTool !== undefined ? { callTool: options.callTool } : {}),
+  });
+  const externalBySnapshot = new Map(
+    externalScan.checks.map((check) => [
+      check.entry.snapshotPath.replace(/^\.\/+/, "").replace(/\\/g, "/"),
+      check,
+    ]),
+  );
+
   const useJev = options.resolvedJudge?.judgeId === "jev" || options.judge === "jev";
   const drift = useJev
     ? await jevDrift({
@@ -96,6 +117,8 @@ export async function runStatus(options: StatusOptions = {}): Promise<StatusResu
         documents,
         sampleSize,
         sampledAt,
+        config,
+        externalBySnapshot,
       });
 
   const queue = await loadStoreQueue(projectRoot);
@@ -108,6 +131,7 @@ export async function runStatus(options: StatusOptions = {}): Promise<StatusResu
     dryRun,
     drift,
     storeQueue,
+    warnings: externalScan.warnings,
   };
 }
 
@@ -116,8 +140,14 @@ export function printStatusResult(result: StatusResult): void {
   console.log(`${prefix}Bank drift for "${result.bankId}"`);
   console.log(`${prefix}${formatDriftLine(result.drift)}`);
   console.log(
-    `${prefix}mode: ${result.drift.mode === "hash" ? "hash (source present vs missing)" : "jev (still_supported_by_repo)"}`,
+    `${prefix}mode: ${result.drift.mode === "hash" ? "hash (source present vs missing; external pages must still resolve)" : "jev (still_supported_by_repo)"}`,
   );
+  if (result.warnings.length > 0) {
+    console.log(`${prefix}Warnings (${result.warnings.length}):`);
+    for (const warning of result.warnings) {
+      console.log(`  ${warning}`);
+    }
+  }
   if (result.storeQueue.total > 0) {
     const oldest = formatAgeMinutes(result.storeQueue.oldestAgeMs);
     const nudge = result.storeQueue.agedPastMaxWait
@@ -164,12 +194,19 @@ async function hashDrift(input: {
   documents: readonly DocumentSummary[];
   sampleSize: number;
   sampledAt: string;
+  config: OrtoConfig;
+  externalBySnapshot: ReadonlyMap<string, ExternalPruneCheck>;
 }): Promise<DriftSummary> {
   const samples = [];
   for (const document of input.documents) {
     samples.push({
       id: document.id,
-      supported: await sourcePresent(input.projectRoot, document),
+      supported: await sourcePresent({
+        projectRoot: input.projectRoot,
+        document,
+        config: input.config,
+        externalBySnapshot: input.externalBySnapshot,
+      }),
     });
   }
   return summarizeDrift({
@@ -223,21 +260,42 @@ async function jevDrift(input: {
   });
 }
 
-async function sourcePresent(
-  projectRoot: string,
-  document: DocumentSummary,
-): Promise<boolean> {
-  const parsed = parseDocumentId(document.id);
+async function sourcePresent(input: {
+  projectRoot: string;
+  document: DocumentSummary;
+  config: OrtoConfig;
+  externalBySnapshot: ReadonlyMap<string, ExternalPruneCheck>;
+}): Promise<boolean> {
+  const parsed = parseDocumentId(input.document.id);
   const sourcePath =
     parsed.kind === "other"
-      ? typeof document.document_metadata?.source === "string"
-        ? document.document_metadata.source
+      ? typeof input.document.document_metadata?.source === "string"
+        ? input.document.document_metadata.source
         : undefined
       : parsed.sourcePath;
   if (sourcePath === undefined || sourcePath === "") {
     return false;
   }
-  return pathExists(join(projectRoot, sourcePath));
+  const normalized = sourcePath.replace(/^\.\/+/, "").replace(/\\/g, "/");
+  if (!(await pathExists(join(input.projectRoot, normalized)))) {
+    return false;
+  }
+
+  const external =
+    input.externalBySnapshot.get(normalized) ??
+    (() => {
+      const entry = findAllowlistEntryForSourcePath(input.config, normalized);
+      return entry === undefined
+        ? undefined
+        : input.externalBySnapshot.get(
+            entry.snapshotPath.replace(/^\.\/+/, "").replace(/\\/g, "/"),
+          );
+    })();
+
+  if (external === undefined) {
+    return true;
+  }
+  return external.status === "ok";
 }
 
 async function loadRetainMission(projectRoot: string): Promise<string | undefined> {

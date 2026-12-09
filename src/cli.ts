@@ -980,11 +980,11 @@ async function main(): Promise<void> {
     program
       .command("prune")
       .description(
-        "Remove bank documents that are path-gone, section-gone, or explicitly selected; or apply an audit plan",
+        "Remove bank documents that are path-gone, section-gone, page-gone/archived/moved, or explicitly selected; or apply an audit plan",
       )
       .option(
         "--dry-run",
-        "List prune candidates without deleting or writing tombstones",
+        "List prune candidates (including external page checks) without deleting or writing tombstones",
       )
       .option(
         "--source <path>",
