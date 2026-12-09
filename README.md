@@ -57,7 +57,8 @@ For Firstmate, `orto mcp --harness firstmate --write-firstmate` registers the pr
 Hindsight is the first-class target ([retain / recall / reflect](https://hindsight.vectorize.io/), observations, mental models, bank templates).
 Host it yourself with Docker or use [Hindsight Cloud](https://docs.hindsight.vectorize.io/) when you want managed infra (same Orto seed/MCP flow: see [docs/hindsight-cloud.md](./docs/hindsight-cloud.md)).
 [Graphiti](https://github.com/getzep/graphiti) (and optional Zep Cloud) is planned as an opt-in seed destination, not a second default: see [Graphiti (planned)](#graphiti-planned) below.
-Jev validation/evals, multi-bank company brains, external durable sources, and event-driven updates are on the [roadmap](./ROADMAP.md).
+Jev validation/evals, multi-bank company brains, and event-driven updates are on the [roadmap](./ROADMAP.md).
+External durable sources start with opt-in [`orto import`](./docs/external-sources.md): MCP-backed Notion / Confluence / Google Docs snapshots into the repo (no retain until you `store` / `seed`).
 
 ## Why Orto
 
@@ -621,7 +622,8 @@ pnpm orto mcp --hindsight-url http://127.0.0.1:8888 --include-auth
 
 ## Docs
 
-- [CLI commands](./docs/orto-cli-commands.md): full `orto` command and flag reference (`init`, `configure`, `seed`, `store`, `mental-model`, `prune`, `mcp`, `docker`)
+- [CLI commands](./docs/orto-cli-commands.md): full `orto` command and flag reference (`init`, `configure`, `seed`, `store`, `import`, `mental-model`, `prune`, `mcp`, `docker`)
+- [External sources](./docs/external-sources.md): opt-in `orto import` for Notion / Confluence / Google Docs via MCP (snapshots only; retain stays on `store` / `seed`)
 - [Why Orto](./docs/why-orto.md): what the CLI adds over default Hindsight, and what `--judge jev` adds on top
 - [Jev product rule](./docs/jev.md): Jev is a judge, not a backend (opt-in, do-not-build, confidence gate)
 - [Jev effectiveness benchmarks](./docs/benchmarks/jev-effectiveness.md): measured when `--judge jev` helps (and when it does not)
