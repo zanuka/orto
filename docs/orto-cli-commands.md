@@ -484,6 +484,42 @@ Tracked in [Phase 5 dogfood gaps](./phase-5-dogfood-gaps.md).
 
 ---
 
+## `orto import`
+
+Fetch an allowlisted external page through the operator's existing MCP server and write a Markdown snapshot into the repo.
+Import never retains into the bank.
+Review the snapshot in a normal PR, then adopt it with `orto store --add-files` (or `store.allowlist`) before `seed` / `store`.
+
+Default path stays git-only until `externalSources` is configured in `.orto/config.json`.
+Put only MCP server names there; credentials stay in the harness MCP config (`.cursor/mcp.json` or `ORTO_MCP_CONFIG`).
+
+```bash
+orto import https://www.notion.so/... --add --to docs/external/architecture.md --dry-run
+orto import https://www.notion.so/... --add --to docs/external/architecture.md
+orto import https://www.notion.so/...
+```
+
+| Flag / arg | Description |
+|------------|-------------|
+| `<urlOrId>` | Page URL, or an `externalSources.allowlist` id such as `ext:notion:...` |
+| `--to <path>` | Repo-relative Markdown snapshot path (required with `--add`) |
+| `--provider <name>` | `notion`, `confluence`, or `gdocs` when URL detection is ambiguous |
+| `--add` | Explicitly adopt the URL onto `externalSources.allowlist`, then import |
+| `--force` | Rewrite even when `source_revision` is unchanged |
+| `--dry-run` | Preview target path and frontmatter; write nothing (still reads through MCP) |
+
+`--dry-run` prints the target path plus `source_url` / `source_revision` / `imported_at` and does not write config, the snapshot, or `.orto/local` revision state.
+A live import writes frontmatter (`source_url`, `source_revision`, `imported_at`) above the Markdown body.
+Re-import with an unchanged revision is a no-op unless `--force`.
+Secret-bearing page bodies are refused before write.
+
+Providers today: Notion, Confluence, Google Docs (MCP client adapters in `src/external/`).
+Prune for gone / archived / moved pages is still [#108](https://github.com/zanuka/orto/issues/108).
+
+Full design and config shape: [external sources](./external-sources.md).
+
+---
+
 ## `orto mcp`
 
 Emit MCP and agent wiring for the project bank.
@@ -610,5 +646,6 @@ Full procedure: [hindsight-upgrade.md](./hindsight-upgrade.md).
 - [Knowledge-base configs](./orto-configs.md): `.orto/` layout and seed manifest
 - [Team sharing](./team-sharing.md): deployment profiles, share artifact, bank apply, multi-repo MCP
 - [Sensitive data](./sensitive-data.md): what the scanner denies before retain
+- [External sources](./external-sources.md): MCP-backed `orto import` for Notion / Confluence / Google Docs
 - [Jev integration](./jev-integration.md): planned judge, including optional `--judge jev` on prune
 - [Hindsight Cloud](./hindsight-cloud.md): managed hosting instead of local Docker
