@@ -47,9 +47,11 @@ describe("runShare", () => {
 
     const share = JSON.parse(
       await readFile(join(root, ".orto", "share.json"), "utf8"),
-    ) as { profile: string; baseUrl: string };
+    ) as { profile: string; baseUrl: string; audience?: string };
     expect(share.profile).toBe("lan");
     expect(share.baseUrl).toBe("http://192.168.1.50:8888");
+    expect(share.audience).toBe("lan");
+    expect(result.audience).toBe("lan");
 
     const config = JSON.parse(
       await readFile(join(root, ".orto", "config.json"), "utf8"),

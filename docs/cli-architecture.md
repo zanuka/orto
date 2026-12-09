@@ -99,7 +99,7 @@ flowchart TD
 | `src/cli.ts` | Commander entry: wires commands and flags |
 | `src/commands/` | Command orchestration + user-facing output |
 | `src/project/` | Project root detection, git commit lookup, worktree detection, captain-home registry |
-| `src/config/` | Paths, Zod schema, load/save `.orto/config.json` + `share.json`, deployment profiles, connection resolution |
+| `src/config/` | Paths, Zod schema, load/save `.orto/config.json` + `share.json`, deployment profiles, bank audience guard, connection resolution |
 | `src/scanner/` | Find durable docs (default README, STRATEGY.md / VISION.md, docs/**, ADRs, or `scanner.include` / `exclude` / `extensions`); skip `AGENTS.md`; `store`'s stricter denylist; free-path content secret scan (`content-secrets.ts`) before import write and before seed/store retain ([#109](https://github.com/zanuka/orto/issues/109)) |
 | `src/external/` | MCP client adapters for optional external sources (Notion / Confluence / Google Docs): harness mcp.json resolution, read contract, provider mappers |
 | `src/extractor/` | Conservative heuristics → candidate facts + provenance |

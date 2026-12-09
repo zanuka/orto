@@ -30,12 +30,32 @@ import {
 } from "./commands/import.js";
 import { runStatusCommand } from "./commands/status.js";
 import {
+  refuseNarrowerAudience,
+  type RepoVisibility,
+} from "./config/audience.js";
+import {
   addJudgeCliOptions,
   addSeedJudgeAblationOptions,
   judgeOptionsFromCli,
 } from "./judge/cli.js";
 import { createJudge, parseBudget, parseExtractionAggressiveness } from "./judge/index.js";
-import { formatError } from "./utils/errors.js";
+import { formatError, OrtoError } from "./utils/errors.js";
+
+function parseRepoVisibilityFlag(value: string): RepoVisibility {
+  const normalized = value.trim().toLowerCase();
+  if (
+    normalized === "private" ||
+    normalized === "internal" ||
+    normalized === "public" ||
+    normalized === "unknown"
+  ) {
+    return normalized;
+  }
+  throw new OrtoError(
+    `Unknown repo visibility "${value}"`,
+    "Use private, internal, public, or unknown.",
+  );
+}
 
 function readPackageVersion(): string {
   try {
@@ -226,6 +246,10 @@ async function main(): Promise<void> {
       "--mcp-auth <mode>",
       "Cloud MCP auth mode: api-key (default) or oauth",
     )
+    .option(
+      "--audience <level>",
+      "Bank audience override: private, shared_limited, teamspace, lan, vpn, org, public",
+    )
     .option("--validate", "Validate the active share/profile without writing")
     .option("--dry-run", "Preview share.json / config updates without writing")
     .option("--judge <id>", "With jev, gate public and Cloud profiles before Orto writes them")
@@ -236,6 +260,7 @@ async function main(): Promise<void> {
         profile?: string;
         baseUrl?: string;
         mcpAuth?: string;
+        audience?: string;
         validate?: boolean;
         dryRun?: boolean;
         judge?: string;
@@ -251,6 +276,7 @@ async function main(): Promise<void> {
           ...(opts.profile !== undefined ? { profile: opts.profile } : {}),
           ...(opts.baseUrl !== undefined ? { baseUrl: opts.baseUrl } : {}),
           ...(opts.mcpAuth !== undefined ? { mcpAuth: opts.mcpAuth } : {}),
+          ...(opts.audience !== undefined ? { audience: opts.audience } : {}),
           ...(resolved !== undefined
             ? {
                 judge: resolved.judge,
@@ -321,8 +347,12 @@ async function main(): Promise<void> {
     )
     .option("--force", "Rewrite even when the source revision is unchanged")
     .option(
+      "--allow-narrower-audience",
+      "Allow importing a page whose readers are narrower than the bank audience",
+    )
+    .option(
       "--dry-run",
-      "Preview target path and frontmatter without writing config, snapshot, or revision state",
+      "Preview target path, frontmatter, and audience comparison without writing config, snapshot, or revision state",
     )
     .action(
       async (
@@ -333,6 +363,7 @@ async function main(): Promise<void> {
           add?: boolean;
           force?: boolean;
           dryRun?: boolean;
+          allowNarrowerAudience?: boolean;
         },
       ) => {
         const provider = parseImportProvider(opts.provider);
@@ -343,8 +374,15 @@ async function main(): Promise<void> {
           add: Boolean(opts.add),
           force: Boolean(opts.force),
           dryRun: Boolean(opts.dryRun),
+          allowNarrowerAudience: Boolean(opts.allowNarrowerAudience),
         });
         printImportResult(result);
+        if (
+          result.audience.verdict === "narrower" &&
+          !opts.allowNarrowerAudience
+        ) {
+          refuseNarrowerAudience(result.audience);
+        }
       },
     );
 
@@ -361,6 +399,14 @@ async function main(): Promise<void> {
         .option(
           "--refresh-mental-models",
           "After retain, refresh declared mental models (opt-in; may overlap refresh_after_consolidation)",
+        )
+        .option(
+          "--allow-narrower-audience",
+          "Allow retain when source or repo readers are narrower than the bank audience",
+        )
+        .option(
+          "--repo-visibility <level>",
+          "Override detected repo visibility: private, internal, public, unknown",
         )
         .option(
           "--hindsight-url <url>",
@@ -385,6 +431,8 @@ async function main(): Promise<void> {
       dryRun?: boolean;
       force?: boolean;
       refreshMentalModels?: boolean;
+      allowNarrowerAudience?: boolean;
+      repoVisibility?: string;
       hindsightUrl?: string;
       apiKey?: string;
       async?: boolean;
@@ -403,6 +451,10 @@ async function main(): Promise<void> {
         async: Boolean(opts.async),
         yes: Boolean(opts.yes),
         refreshMentalModels: Boolean(opts.refreshMentalModels),
+        allowNarrowerAudience: Boolean(opts.allowNarrowerAudience),
+        ...(opts.repoVisibility !== undefined
+          ? { repoVisibility: parseRepoVisibilityFlag(opts.repoVisibility) }
+          : {}),
         ...(opts.budget !== undefined ? { budget: parseBudget(opts.budget) } : {}),
         ...(opts.hindsightUrl !== undefined
           ? { hindsightUrl: opts.hindsightUrl }
@@ -832,6 +884,14 @@ async function main(): Promise<void> {
         "Project root (defaults to cwd, walking out of a disposable worktree to the durable clone)",
       )
       .option(
+        "--allow-narrower-audience",
+        "Allow retain when source or repo readers are narrower than the bank audience",
+      )
+      .option(
+        "--repo-visibility <level>",
+        "Override detected repo visibility: private, internal, public, unknown",
+      )
+      .option(
         "--hindsight-url <url>",
         "Hindsight base URL (default: config, ORTO_HINDSIGHT_URL, or http://localhost:8888)",
       )
@@ -856,6 +916,8 @@ async function main(): Promise<void> {
       drainQueue?: boolean;
       codingAgentBank?: string;
       project?: string;
+      allowNarrowerAudience?: boolean;
+      repoVisibility?: string;
       hindsightUrl?: string;
       apiKey?: string;
       judge?: string;
@@ -874,6 +936,10 @@ async function main(): Promise<void> {
         now: Boolean(opts.now),
         queue: Boolean(opts.queue),
         drainQueue: Boolean(opts.drainQueue),
+        allowNarrowerAudience: Boolean(opts.allowNarrowerAudience),
+        ...(opts.repoVisibility !== undefined
+          ? { repoVisibility: parseRepoVisibilityFlag(opts.repoVisibility) }
+          : {}),
         ...(opts.proposeFromPaths !== undefined
           ? { proposeFromPaths: opts.proposeFromPaths }
           : {}),

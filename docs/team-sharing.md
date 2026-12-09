@@ -55,13 +55,18 @@ The bank is the agent-facing index of those docs (with provenance).
 Choose a profile with `orto share`.
 That writes `.orto/share.json` and sets `deploymentProfile` in `config.json`.
 
-| Profile | Typical base URL | Who can reach it | Docker helper |
-|---------|------------------|------------------|---------------|
-| `local` | `http://localhost:8888` | Same machine | `orto docker` OK |
-| `lan` | Team host on trusted LAN (required in share.json) | LAN peers | Optional on the host |
-| `vpn` | Private hostname only on VPN (required) | VPN members | Optional on the host |
-| `public` | Intentionally exposed self-host URL (required) | Anyone who can hit the host | Harden the host |
-| `hindsight-cloud` | `https://api.hindsight.vectorize.io` | Cloud org members | Skipped |
+| Profile | Typical base URL | Who can reach it | Default bank audience | Docker helper |
+|---------|------------------|------------------|------------------------|---------------|
+| `local` | `http://localhost:8888` | Same machine | `private` | `orto docker` OK |
+| `lan` | Team host on trusted LAN (required in share.json) | LAN peers | `lan` | Optional on the host |
+| `vpn` | Private hostname only on VPN (required) | VPN members | `vpn` | Optional on the host |
+| `public` | Intentionally exposed self-host URL (required) | Anyone who can hit the host | `public` | Harden the host |
+| `hindsight-cloud` | `https://api.hindsight.vectorize.io` | Cloud org members | `org` | Skipped |
+
+`orto share` records that audience on `.orto/share.json` (override with `--audience`).
+Import, seed, and store refuse sources whose readers are narrower than the bank audience, and hold unknown permissions in review.
+Pass `--allow-narrower-audience` only when an operator explicitly overrides.
+This free-path guard composes with `orto share --judge jev` share safety.
 
 ### Security defaults and trade-offs
 

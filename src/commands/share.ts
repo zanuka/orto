@@ -9,6 +9,10 @@ import {
 import { resolveProjectConnection } from "../config/connection.js";
 import { sharePath } from "../config/paths.js";
 import {
+  parseBankAudience,
+  type BankAudience,
+} from "../config/audience.js";
+import {
   createShareConfig,
   parseDeploymentProfile,
   profileSecurityNotes,
@@ -32,6 +36,7 @@ export interface ShareOptions {
   profile?: string;
   baseUrl?: string;
   mcpAuth?: string;
+  audience?: string;
   judge?: Judge;
   judgeId?: JudgeId;
   confidence?: number;
@@ -45,6 +50,7 @@ export interface ShareResult {
   validateOnly: boolean;
   wrote: boolean;
   profile: DeploymentProfile;
+  audience: BankAudience;
   baseUrl: string;
   mcpUrl: string;
   serverName: string;
@@ -103,7 +109,12 @@ export async function runShare(options: ShareOptions = {}): Promise<ShareResult>
     }
   }
 
-  if (options.profile !== undefined || options.baseUrl !== undefined || options.mcpAuth !== undefined) {
+  if (
+    options.profile !== undefined ||
+    options.baseUrl !== undefined ||
+    options.mcpAuth !== undefined ||
+    options.audience !== undefined
+  ) {
     if (validateOnly) {
       throw new OrtoError(
         "--validate cannot be combined with generate flags",
@@ -117,6 +128,10 @@ export async function runShare(options: ShareOptions = {}): Promise<ShareResult>
         "local",
     );
     const mcpAuth = parseMcpAuth(options.mcpAuth);
+    const audience =
+      options.audience !== undefined
+        ? parseBankAudience(options.audience)
+        : existingShare?.audience;
     share = createShareConfig({
       profile,
       ...(options.baseUrl !== undefined
@@ -129,11 +144,13 @@ export async function runShare(options: ShareOptions = {}): Promise<ShareResult>
         : existingShare?.mcpAuth !== undefined
           ? { mcpAuth: existingShare.mcpAuth }
           : {}),
+      ...(audience !== undefined ? { audience } : {}),
     });
     await saveShareConfig(projectRoot, share, dryRun);
     const nextConfig = {
       ...config,
       deploymentProfile: profile,
+      audience: share.audience,
       ...(profile === "hindsight-cloud"
         ? { hindsightBaseUrl: "https://api.hindsight.vectorize.io" }
         : options.baseUrl !== undefined
@@ -149,11 +166,13 @@ export async function runShare(options: ShareOptions = {}): Promise<ShareResult>
         ...(config.hindsightBaseUrl !== undefined
           ? { baseUrl: config.hindsightBaseUrl }
           : {}),
+        ...(config.audience !== undefined ? { audience: config.audience } : {}),
       });
     }
   } else {
     share = createShareConfig({
       profile: config.deploymentProfile ?? "local",
+      ...(config.audience !== undefined ? { audience: config.audience } : {}),
     });
   }
 
@@ -182,6 +201,7 @@ export async function runShare(options: ShareOptions = {}): Promise<ShareResult>
     validateOnly,
     wrote,
     profile: connection.profile,
+    audience: share.audience ?? "private",
     baseUrl: connection.baseUrl,
     mcpUrl: connection.mcpUrl,
     serverName: connection.serverName,
@@ -211,6 +231,7 @@ export function printShareResult(result: ShareResult): void {
   console.log(`${prefix}MCP URL:     ${result.mcpUrl}`);
   console.log(`${prefix}Server name: ${result.serverName}`);
   console.log(`${prefix}MCP auth:    ${result.mcpAuth}`);
+  console.log(`${prefix}Audience:    ${result.audience}`);
   console.log("");
   if (result.shareSafety !== undefined) {
     console.log("");

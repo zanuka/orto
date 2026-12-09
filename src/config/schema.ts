@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BANK_AUDIENCES } from "./audience.js";
 import { DEPLOYMENT_PROFILES, type DeploymentProfile } from "./profiles.js";
 
 export const DockerConfigSchema = z.object({
@@ -88,6 +89,12 @@ export const ExternalSourcesSchema = z.object({
   allowlist: z.array(ExternalAllowlistEntrySchema).default([]),
 });
 
+export const SharedBankSchema = z.object({
+  bankId: z.string().min(1),
+  audience: z.enum(BANK_AUDIENCES).optional(),
+  description: z.string().min(1).optional(),
+});
+
 export const OrtoConfigSchema = z.object({
   version: z.literal(1),
   name: z.string().min(1),
@@ -97,6 +104,8 @@ export const OrtoConfigSchema = z.object({
   createdAt: z.string().datetime(),
   hindsightBaseUrl: z.string().url().optional(),
   deploymentProfile: z.enum(DEPLOYMENT_PROFILES).optional(),
+  audience: z.enum(BANK_AUDIENCES).optional(),
+  sharedBanks: z.array(SharedBankSchema).optional(),
   docker: DockerConfigSchema.optional(),
   store: StoreConfigSchema.optional(),
   scanner: ScannerConfigSchema.optional(),
@@ -118,6 +127,7 @@ export type ExternalAllowlistEntry = z.infer<
 >;
 export type ExternalSourcesConfig = z.infer<typeof ExternalSourcesSchema>;
 export type ExternalProvider = (typeof EXTERNAL_PROVIDERS)[number];
+export type SharedBankConfig = z.infer<typeof SharedBankSchema>;
 export type OrtoConfig = z.infer<typeof OrtoConfigSchema>;
 export type ExtractionAggressivenessConfig =
   (typeof EXTRACTION_AGGRESSIVENESS)[number];

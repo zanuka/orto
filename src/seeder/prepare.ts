@@ -1,7 +1,20 @@
 import { readFile } from "node:fs/promises";
+import {
+  bankIsSharedBeyondMachine,
+  buildAudienceComparison,
+  normalizeRepoVisibility,
+  refuseNarrowerAudience,
+  type AudienceComparison,
+  type BankAudience,
+  type RepoVisibility,
+} from "../config/audience.js";
 import { extractFromSource } from "../extractor/extract.js";
 import type { CandidateFact, ExtractedSource, ObservationLink } from "../extractor/types.js";
 import type { RetainItem } from "../providers/hindsight/client.js";
+import {
+  isExternalSnapshot,
+  parseSnapshotFrontmatter,
+} from "../external/snapshot-frontmatter.js";
 import { partitionSecretFacts } from "../scanner/content-secrets.js";
 import { findDurableSources } from "../scanner/durable-sources.js";
 import type { ScannerPolicy } from "../scanner/policy.js";
@@ -24,6 +37,11 @@ export interface PreparedSeed {
   skippedTombstoned: number;
   skippedSecrets: number;
   secretSkipPaths: string[];
+  audienceComparisons: AudienceComparison[];
+  skippedAudienceReview: number;
+  audienceReviewPaths: string[];
+  skippedAudienceNarrower: number;
+  audienceNarrowerPaths: string[];
 }
 
 export interface PreparedSource extends ExtractedSource {
@@ -41,6 +59,9 @@ export async function prepareSeed(input: {
    */
   only?: ReadonlySet<string>;
   scanner?: ScannerPolicy;
+  bankAudience?: BankAudience;
+  allowNarrowerAudience?: boolean;
+  repoVisibility?: RepoVisibility;
 }): Promise<PreparedSeed> {
   const commit = await resolveGitCommit(input.projectRoot);
   const allSources = await findDurableSources(input.projectRoot, input.scanner);
@@ -54,13 +75,40 @@ export async function prepareSeed(input: {
 
   const tombstones = await loadTombstones(input.projectRoot);
   const force = input.force ?? false;
+  const bankAudience = input.bankAudience ?? "private";
+  const allowNarrowerAudience = input.allowNarrowerAudience ?? false;
   const prepared: PreparedSource[] = [];
   const factsToRetain: CandidateFact[] = [];
   const secretSkipPaths = new Set<string>();
+  const audienceReviewPaths = new Set<string>();
+  const audienceNarrowerPaths = new Set<string>();
+  const audienceComparisons: AudienceComparison[] = [];
   let skippedUnchanged = 0;
   let skippedEmpty = 0;
   let skippedTombstoned = 0;
   let skippedSecrets = 0;
+  let skippedAudienceReview = 0;
+  let skippedAudienceNarrower = 0;
+
+  let holdRepoLocalForReview = false;
+  if (
+    bankIsSharedBeyondMachine(bankAudience) &&
+    input.repoVisibility !== undefined
+  ) {
+    const repoAudience = normalizeRepoVisibility(input.repoVisibility);
+    const repoComparison = buildAudienceComparison({
+      sourceLabel: "repository",
+      sourceAudience: repoAudience,
+      bankAudience,
+    });
+    audienceComparisons.push(repoComparison);
+    if (repoComparison.verdict === "narrower" && !allowNarrowerAudience) {
+      refuseNarrowerAudience(repoComparison);
+    }
+    if (repoComparison.verdict === "unknown") {
+      holdRepoLocalForReview = true;
+    }
+  }
 
   for (const source of sources) {
     const content = await readFile(source.absolutePath, "utf8");
@@ -106,8 +154,39 @@ export async function prepareSeed(input: {
     for (const fact of secretSkipped) {
       secretSkipPaths.add(fact.provenance.sourcePath);
     }
-    const kept = secretsFromFacts.kept;
-    const heuristicSkips = secretsFromHeuristics.kept;
+    let kept = secretsFromFacts.kept;
+    let heuristicSkips = secretsFromHeuristics.kept;
+
+    const external = isExternalSnapshot(content);
+    const frontmatter = external ? parseSnapshotFrontmatter(content) : null;
+    const sourceAudience = frontmatter?.source_audience;
+    if (external) {
+      const pageComparison = buildAudienceComparison({
+        sourceLabel: source.relativePath,
+        sourceAudience: sourceAudience ?? "unknown",
+        bankAudience,
+      });
+      audienceComparisons.push(pageComparison);
+      if (pageComparison.verdict === "unknown") {
+        skippedAudienceReview += kept.length + heuristicSkips.length;
+        audienceReviewPaths.add(source.relativePath);
+        kept = [];
+        heuristicSkips = [];
+      } else if (
+        pageComparison.verdict === "narrower" &&
+        !allowNarrowerAudience
+      ) {
+        skippedAudienceNarrower += kept.length + heuristicSkips.length;
+        audienceNarrowerPaths.add(source.relativePath);
+        kept = [];
+        heuristicSkips = [];
+      }
+    } else if (holdRepoLocalForReview) {
+      skippedAudienceReview += kept.length + heuristicSkips.length;
+      audienceReviewPaths.add(source.relativePath);
+      kept = [];
+      heuristicSkips = [];
+    }
 
     if (!force && hashMatch && pendingIds.length > 0) {
       const pending = new Set(pendingIds);
@@ -160,6 +239,11 @@ export async function prepareSeed(input: {
     skippedTombstoned,
     skippedSecrets,
     secretSkipPaths: [...secretSkipPaths].sort(),
+    audienceComparisons,
+    skippedAudienceReview,
+    audienceReviewPaths: [...audienceReviewPaths].sort(),
+    skippedAudienceNarrower,
+    audienceNarrowerPaths: [...audienceNarrowerPaths].sort(),
   };
   if (commit !== undefined) {
     result.commit = commit;

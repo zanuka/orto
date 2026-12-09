@@ -17,7 +17,25 @@ describe("share profiles", () => {
   it("defaults cloud MCP auth to api-key", () => {
     const share = createShareConfig({ profile: "hindsight-cloud" });
     expect(share.mcpAuth).toBe("api-key");
+    expect(share.audience).toBe("org");
     validateShareConfig(share);
+  });
+
+  it("stamps bank audience from the deployment profile", () => {
+    expect(createShareConfig({ profile: "local" }).audience).toBe("private");
+    expect(
+      createShareConfig({
+        profile: "lan",
+        baseUrl: "http://192.168.1.10:8888",
+      }).audience,
+    ).toBe("lan");
+    expect(
+      createShareConfig({
+        profile: "public",
+        baseUrl: "https://brain.example.com",
+        audience: "vpn",
+      }).audience,
+    ).toBe("vpn");
   });
 
   it("resolves cloud base URL and bank-scoped MCP", () => {
