@@ -27,6 +27,22 @@ describe("parseDocumentId", () => {
       documentId: "session_1",
     });
   });
+
+  it("parses repo-qualified ids without treating the repo key as a path", () => {
+    expect(parseDocumentId("orto:repo-a:README.md#architecture")).toEqual({
+      kind: "section",
+      documentId: "orto:repo-a:README.md#architecture",
+      sourcePath: "README.md",
+      sectionSlug: "architecture",
+      repoKey: "repo-a",
+    });
+    expect(parseDocumentId("orto:repo-b:docs/a.md")).toEqual({
+      kind: "path",
+      documentId: "orto:repo-b:docs/a.md",
+      sourcePath: "docs/a.md",
+      repoKey: "repo-b",
+    });
+  });
 });
 
 describe("buildPrunePlan", () => {
@@ -129,5 +145,43 @@ describe("buildPrunePlan", () => {
     expect(plan.pathGone.map((c) => c.documentId)).toEqual([
       "orto:docs/other.md#x",
     ]);
+  });
+
+  it("prune in repo A never selects repo B's documents", async () => {
+    const root = await tempProject();
+    await writeFile(
+      join(root, "docs", "live.md"),
+      "# Goal\n\nThis section stays durable and meaningful enough for extraction.\n",
+      "utf8",
+    );
+
+    const plan = await buildPrunePlan({
+      projectRoot: root,
+      repoKey: "repo-a",
+      documentIds: [
+        "orto:repo-a:docs/missing.md#gone",
+        "orto:repo-b:docs/missing.md#gone",
+        "orto:repo-a:docs/live.md#removed-heading",
+        "orto:repo-b:docs/live.md#removed-heading",
+        "orto:repo-a:docs/live.md#goal",
+        "orto:docs/legacy.md#unqualified",
+      ],
+    });
+
+    expect(plan.pathGone.map((c) => c.documentId)).toEqual([
+      "orto:repo-a:docs/missing.md#gone",
+    ]);
+    expect(plan.sectionGone.map((c) => c.documentId)).toEqual([
+      "orto:repo-a:docs/live.md#removed-heading",
+    ]);
+    expect(
+      plan.all.some((c) => c.documentId.startsWith("orto:repo-b:")),
+    ).toBe(false);
+    expect(
+      plan.all.some((c) => c.documentId === "orto:docs/legacy.md#unqualified"),
+    ).toBe(false);
+    expect(
+      plan.all.some((c) => c.documentId === "orto:repo-a:docs/live.md#goal"),
+    ).toBe(false);
   });
 });

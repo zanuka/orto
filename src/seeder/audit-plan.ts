@@ -202,7 +202,13 @@ export async function buildAuditItems(input: {
         relativePath: sourcePath,
         kind: guessSourceKind(sourcePath),
       };
-      const extracted = extractFromSource(source, content);
+      const extracted = extractFromSource(
+        source,
+        content,
+        parsed.kind !== "other" && parsed.repoKey !== undefined
+          ? { repoKey: parsed.repoKey }
+          : {},
+      );
       if (parsed.kind === "section") {
         const fact =
           extracted.facts.find((item) => item.id === doc.id) ??

@@ -1,6 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import type { RepoVisibility } from "../config/audience.js";
+import {
+  repoKeyForExtraction,
+  resolveDocumentIdMode,
+} from "../config/document-ids.js";
 import { loadConfig, loadShareConfig, saveConfig } from "../config/load.js";
 import {
   assertApiKeyForConnection,
@@ -619,6 +623,8 @@ export async function runStore(options: StoreOptions = {}): Promise<StoreResult>
       ? { override: options.repoVisibility }
       : {}),
   });
+  const documentIdMode = resolveDocumentIdMode(config);
+  const repoKey = repoKeyForExtraction(documentIdMode);
   const prepared = await prepareSeed({
     projectRoot,
     bankId: config.bankId,
@@ -627,6 +633,7 @@ export async function runStore(options: StoreOptions = {}): Promise<StoreResult>
     bankAudience,
     allowNarrowerAudience: options.allowNarrowerAudience ?? false,
     repoVisibility,
+    ...(repoKey !== undefined ? { repoKey } : {}),
     ...(config.scanner !== undefined ? { scanner: config.scanner } : {}),
   });
   for (const path of prepared.secretSkipPaths) {

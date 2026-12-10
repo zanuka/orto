@@ -88,6 +88,7 @@ For still-on-disk claims that may be outdated, run `orto audit --judge jev` ([Je
 Orto deletes only after you confirm prune (or after `--yes` with an explicit selection).
 
 A company brain composes banks rather than merging repositories into one: each repository keeps its own bank and owner, and wiring shared banks alongside a project's own bank is planned in Phase 8 (see [STRATEGY.md](../STRATEGY.md#one-owner-per-bank) and [ROADMAP.md](../ROADMAP.md#phase-8-advanced--extensibility)).
+When more than one repository must write the same bank, set `multiRepoBank` and an explicit `repoKey` so document ids stay collision-free (see [configs](./orto-configs.md#multi-repo-banks)).
 
 The same `seed` / `mcp` flow targets a local server or Hindsight Cloud.
 Cloud is opt-in.

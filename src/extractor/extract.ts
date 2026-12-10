@@ -2,6 +2,7 @@ import {
   isRootVisionFile,
   type DurableSource,
 } from "../scanner/durable-sources.js";
+import { formatDocumentId } from "./document-id.js";
 import { hashContent, slugifyHeading } from "./hash.js";
 import type {
   CandidateFact,
@@ -54,6 +55,7 @@ const MAX_FACT_CHARS = 12_000;
 
 export interface ExtractOptions {
   commit?: string;
+  repoKey?: string;
 }
 
 export function extractFromSource(
@@ -84,6 +86,7 @@ export function extractFromSource(
       score: 10,
       sectionSlug: "document",
       ...(options.commit !== undefined ? { commit: options.commit } : {}),
+      ...(options.repoKey !== undefined ? { repoKey: options.repoKey } : {}),
     });
     return {
       relativePath: source.relativePath,
@@ -122,6 +125,7 @@ export function extractFromSource(
       score: scored.score,
       sectionSlug: slugifyHeading(section.heading || "body"),
       ...(options.commit !== undefined ? { commit: options.commit } : {}),
+      ...(options.repoKey !== undefined ? { repoKey: options.repoKey } : {}),
     });
     if (!fact) {
       continue;
@@ -257,6 +261,7 @@ function buildFact(input: {
   score: number;
   commit?: string;
   sectionSlug: string;
+  repoKey?: string;
 }): CandidateFact | undefined {
   const content = input.body.trim().slice(0, MAX_FACT_CHARS);
   if (content.length < MIN_SECTION_CHARS) {
@@ -272,7 +277,11 @@ function buildFact(input: {
   }
 
   return {
-    id: `orto:${input.source.relativePath}#${input.sectionSlug}`,
+    id: formatDocumentId({
+      relativePath: input.source.relativePath,
+      sectionSlug: input.sectionSlug,
+      ...(input.repoKey !== undefined ? { repoKey: input.repoKey } : {}),
+    }),
     title: input.title.slice(0, 160),
     content,
     knowledgeKind: input.knowledgeKind,

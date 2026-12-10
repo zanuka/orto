@@ -235,7 +235,8 @@ Retained sections receive the stable tags for that kind (`knowledge:<kind>`).
 A confident `supersedes` or `contradicts` relation keeps that one retain and records the old observation id.
 `supports`, `extends`, and `unrelated` do not add another retain item.
 The old observation is not deleted.
-`document_id` stays `orto:<path>#<section>`.
+`document_id` stays `orto:<path>#<section>` for single-repo banks.
+When `multiRepoBank` is true, ids are `orto:<repoKey>:<path>#<section>` (see [configs](./orto-configs.md#multi-repo-banks)).
 Omit the flag to keep heuristics only.
 Incremental state lives in `.orto/local/seed-manifest.json` (gitignored).
 Stable `document_id`s upsert on re-seed.
@@ -426,7 +427,7 @@ orto prune --document-id 'orto:docs/dev/foo.md#some-section' --yes
 | Group | Meaning |
 |-------|---------|
 | Source path gone | Bank doc / section whose source file is no longer on disk |
-| Section gone | Source still exists, but extraction no longer emits that `orto:<path>#<section>` id |
+| Section gone | Source still exists, but extraction no longer emits that `orto:<path>#<section>` id (or `orto:<repoKey>:<path>#<section>` when multi-repo) |
 | External page gone | Adopted external page returns gone / 404 through MCP |
 | External page archived | Adopted external page is archived through MCP |
 | External page moved | Adopted external page moved to a new URL for the same page id |
@@ -435,6 +436,8 @@ orto prune --document-id 'orto:docs/dev/foo.md#some-section' --yes
 Legacy bare path ids (for example `docs/foo.md`) that still exist on disk are **not** auto-candidates.
 Use `--document-id` or `--source` to retire them after section coverage.
 Do not treat all `orto:` ids as stale merely because they are not bare paths.
+When `multiRepoBank` is true, path-gone and section-gone only consider documents for this project's `repoKey`.
+Ids from another repo (or unqualified legacy ids) are never auto-selected.
 
 External page groups re-check `externalSources.allowlist` through the same MCP read path as `orto import`.
 Unreachable MCP / auth failures are printed as warnings and are never delete candidates.
