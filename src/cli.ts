@@ -1141,7 +1141,10 @@ async function main(): Promise<void> {
       "--write-firstmate",
       "Install the project-bank skill + project->bank map into $FM_HOME (prints install steps if FM_HOME is unset); never writes into this product repo",
     )
-    .option("--dry-run", "Preview file writes without mutating the filesystem")
+    .option(
+      "--dry-run",
+      "Preview bank inventory and snippets without writing; with --write* also preview file merges",
+    )
     .option("--force", "Overwrite existing MCP server entry / Cursor rule / project-bank skill")
     .option(
       "--hindsight-url <url>",
@@ -1157,7 +1160,7 @@ async function main(): Promise<void> {
     )
     .option(
       "--server-name <name>",
-      "MCP server name (default: hindsight-<bankId>)",
+      "Project bank MCP server name (default: hindsight-<bankId>; shared banks keep their defaults)",
     )
     .option(
       "--check",

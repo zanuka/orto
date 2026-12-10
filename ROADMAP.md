@@ -260,7 +260,7 @@ Keep-and-connect control plane for [#104](https://github.com/zanuka/orto/issues/
 - [ ] Multi-bank and multi-repo company brains (routing decision shipped: [JEV-32](https://github.com/zanuka/orto/issues/47); retain into the other bank is still this phase)
   - [ ] Deterministic bank routing in config (free path for [JEV-32](https://github.com/zanuka/orto/issues/47)) ([#113](https://github.com/zanuka/orto/issues/113))
   - [x] Repo-qualified document ids for banks written by more than one repo ([#111](https://github.com/zanuka/orto/issues/111))
-  - [ ] `orto mcp`: wire shared banks a project reads beside its own bank ([#112](https://github.com/zanuka/orto/issues/112))
+  - [x] `orto mcp`: wire shared banks a project reads beside its own bank ([#112](https://github.com/zanuka/orto/issues/112))
   - [x] Audience guard: refuse knowledge whose readers are narrower than the bank's readers ([#110](https://github.com/zanuka/orto/issues/110))
 - [ ] External durable sources (beyond git repos)
   - [x] `orto import`: Markdown snapshots of external pages with source frontmatter ([#107](https://github.com/zanuka/orto/issues/107))

@@ -220,3 +220,100 @@ describe("runMcp --write-agents", () => {
     await expect(readFile(join(root, "AGENTS.md"), "utf8")).rejects.toThrow();
   });
 });
+
+describe("runMcp shared banks", () => {
+  const dirs: string[] = [];
+
+  afterEach(async () => {
+    await Promise.all(
+      dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })),
+    );
+  });
+
+  async function tempProject(shared = true): Promise<string> {
+    const root = await mkdtemp(join(tmpdir(), "orto-mcp-shared-"));
+    dirs.push(root);
+    await mkdir(join(root, ".orto"), { recursive: true });
+    await writeFile(
+      join(root, ".orto", "config.json"),
+      JSON.stringify({
+        version: 1,
+        name: "fixture",
+        provider: "hindsight",
+        bankId: "fixture-bank",
+        root: ".",
+        createdAt: new Date().toISOString(),
+        ...(shared
+          ? {
+              sharedBanks: [
+                {
+                  bankId: "engineering-handbook",
+                  description: "Org-wide engineering standards and ADRs.",
+                },
+              ],
+            }
+          : {}),
+      }),
+      "utf8",
+    );
+    return root;
+  }
+
+  it("dry-run shows project bank plus shared bank entries", async () => {
+    const root = await tempProject(true);
+    const result = await runMcp({
+      cwd: root,
+      harness: "cursor",
+      dryRun: true,
+    });
+
+    expect(result.banks.map((bank) => bank.bankId)).toEqual([
+      "fixture-bank",
+      "engineering-handbook",
+    ]);
+    expect(result.banks[1]?.role).toBe("shared");
+
+    const cursor = result.snippets.find((snippet) => snippet.harness === "cursor");
+    const parsed = JSON.parse(cursor!.body) as {
+      mcpServers: Record<string, { url: string }>;
+    };
+    expect(parsed.mcpServers["hindsight-fixture-bank"]).toBeDefined();
+    expect(parsed.mcpServers["hindsight-engineering-handbook"]).toBeDefined();
+  });
+
+  it("generated rules describe each bank and forbid retain into shared banks", async () => {
+    const root = await tempProject(true);
+    const result = await runMcp({
+      cwd: root,
+      harness: "cursor",
+      writeAgents: true,
+      writeCursorRules: true,
+      dryRun: true,
+    });
+
+    const agents = result.writes.find((write) => write.path.endsWith("AGENTS.md"));
+    const rule = result.writes.find((write) =>
+      write.path.includes("hindsight-bank.mdc"),
+    );
+    expect(agents?.preview).toContain("engineering-handbook");
+    expect(agents?.preview).toContain("Org-wide engineering standards and ADRs.");
+    expect(agents?.preview).toMatch(/Never MCP-retain/);
+    expect(rule?.preview).toContain("Shared banks (read-only)");
+    expect(rule?.preview).toContain("Do not retain, seed, or store into these banks");
+  });
+
+  it("does not change emission when no shared banks are configured", async () => {
+    const root = await tempProject(false);
+    const result = await runMcp({
+      cwd: root,
+      harness: "cursor",
+    });
+    expect(result.banks).toHaveLength(1);
+    expect(result.banks[0]?.bankId).toBe("fixture-bank");
+    const cursor = result.snippets.find((snippet) => snippet.harness === "cursor");
+    const parsed = JSON.parse(cursor!.body) as {
+      mcpServers: Record<string, unknown>;
+    };
+    expect(Object.keys(parsed.mcpServers)).toEqual(["hindsight-fixture-bank"]);
+  });
+});

@@ -14,6 +14,10 @@ import {
 } from "../integration/snippets.js";
 import { checkMcpConnectivity } from "../integration/mcp-check.js";
 import {
+  listWiredBanks,
+  type WiredBank,
+} from "../integration/wired-banks.js";
+import {
   cursorBankRulePath,
   cursorMcpPath,
   kiroMcpPath,
@@ -53,6 +57,7 @@ export interface McpResult {
   mcpUrl: string;
   serverName: string;
   profile: string;
+  banks: WiredBank[];
   snippets: McpSnippet[];
   dryRun: boolean;
   writes: Array<{
@@ -76,21 +81,6 @@ export async function runMcp(options: McpOptions = {}): Promise<McpResult> {
   const writeKiro = options.writeKiro ?? false;
   const writeFirstmate = options.writeFirstmate ?? false;
   const check = options.check ?? false;
-
-  if (
-    dryRun &&
-    !write &&
-    !writeAgents &&
-    !writeCursorRules &&
-    !writeRoo &&
-    !writeKiro &&
-    !writeFirstmate
-  ) {
-    throw new OrtoError(
-      "--dry-run only applies when writing files",
-      "Use --write, --write-agents, --write-cursor-rules, --write-roo, --write-kiro, and/or --write-firstmate with --dry-run to preview.",
-    );
-  }
 
   let harnesses: McpHarness[];
   try {
@@ -127,12 +117,23 @@ export async function runMcp(options: McpOptions = {}): Promise<McpResult> {
     options.apiKey !== undefined ||
     connection.profile === "hindsight-cloud";
 
+  const sharedBanks = config.sharedBanks;
+  const banks = listWiredBanks({
+    bankId: config.bankId,
+    baseUrl: connection.baseUrl,
+    projectName: config.name,
+    projectServerName: connection.serverName,
+    projectMcpUrl: connection.mcpUrl,
+    ...(sharedBanks !== undefined ? { sharedBanks } : {}),
+  });
+
   const snippetInput = {
     baseUrl: connection.baseUrl,
     bankId: config.bankId,
     projectName: config.name,
     serverName: connection.serverName,
     mcpUrl: connection.mcpUrl,
+    ...(sharedBanks !== undefined ? { sharedBanks } : {}),
     includeAuth:
       includeAuth &&
       !(connection.profile === "hindsight-cloud" && connection.mcpAuth === "oauth"),
@@ -194,6 +195,7 @@ export async function runMcp(options: McpOptions = {}): Promise<McpResult> {
         projectName: config.name,
         bankId: config.bankId,
         baseUrl: connection.baseUrl,
+        ...(sharedBanks !== undefined ? { sharedBanks } : {}),
       },
       { dryRun },
     );
@@ -212,6 +214,7 @@ export async function runMcp(options: McpOptions = {}): Promise<McpResult> {
         projectName: config.name,
         bankId: config.bankId,
         baseUrl: connection.baseUrl,
+        ...(sharedBanks !== undefined ? { sharedBanks } : {}),
       },
       { dryRun, force },
     );
@@ -249,6 +252,7 @@ export async function runMcp(options: McpOptions = {}): Promise<McpResult> {
     mcpUrl: connection.mcpUrl,
     serverName: connection.serverName,
     profile: connection.profile,
+    banks,
     snippets,
     dryRun,
     writes,
@@ -258,11 +262,22 @@ export async function runMcp(options: McpOptions = {}): Promise<McpResult> {
 }
 
 export function printMcpResult(result: McpResult): void {
-  console.log(`Project bank: ${result.bankId}`);
-  console.log(`Profile:      ${result.profile}`);
-  console.log(`Hindsight:    ${result.baseUrl}`);
-  console.log(`MCP URL:      ${result.mcpUrl}`);
-  console.log(`Server name:  ${result.serverName}`);
+  const prefix = result.dryRun ? "[dry-run] " : "";
+  console.log(`${prefix}Project bank: ${result.bankId}`);
+  console.log(`${prefix}Profile:      ${result.profile}`);
+  console.log(`${prefix}Hindsight:    ${result.baseUrl}`);
+  console.log(`${prefix}MCP URL:      ${result.mcpUrl}`);
+  console.log(`${prefix}Server name:  ${result.serverName}`);
+  if (result.banks.length > 1) {
+    console.log(`${prefix}Wired banks:`);
+    for (const bank of result.banks) {
+      const role = bank.role === "project" ? "project" : "shared (read-only)";
+      console.log(
+        `${prefix}  - ${bank.bankId} [${role}] ${bank.serverName} → ${bank.mcpUrl}`,
+      );
+      console.log(`${prefix}    ${bank.description}`);
+    }
+  }
   console.log("");
 
   if (result.check) {
