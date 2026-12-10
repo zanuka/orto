@@ -1,9 +1,17 @@
+import {
+  formatAudienceGateLines,
+  type RepoVisibility,
+} from "../config/audience.js";
 import { loadConfig, loadShareConfig } from "../config/load.js";
 import {
   assertApiKeyForConnection,
   resolveProjectConnection,
 } from "../config/connection.js";
 import { bankTemplatePath } from "../config/paths.js";
+import {
+  resolveProjectBankAudience,
+  resolveRepoVisibilityForAudience,
+} from "../config/resolve-audience.js";
 import {
   applyRelevanceRows,
   assertRetainBudget,
@@ -85,6 +93,8 @@ export interface SeedOptions {
   /** Override the yes/no prompt (tests). */
   confirm?: (question: string) => Promise<boolean>;
   refreshMentalModels?: boolean;
+  allowNarrowerAudience?: boolean;
+  repoVisibility?: RepoVisibility;
   judge?: string;
   confidence?: number;
   strict?: boolean;
@@ -163,14 +173,37 @@ export async function runSeed(options: SeedOptions = {}): Promise<SeedResult> {
     );
     console.log("");
   }
+  const bankAudience = await resolveProjectBankAudience({
+    projectRoot,
+    config,
+  });
+  const repoVisibility = await resolveRepoVisibilityForAudience({
+    projectRoot,
+    ...(options.repoVisibility !== undefined
+      ? { override: options.repoVisibility }
+      : {}),
+  });
   let prepared = await prepareSeed({
     projectRoot,
     bankId: config.bankId,
     force,
+    bankAudience,
+    allowNarrowerAudience: options.allowNarrowerAudience ?? false,
+    repoVisibility,
     ...(config.scanner !== undefined ? { scanner: config.scanner } : {}),
   });
   for (const path of prepared.secretSkipPaths) {
     console.error(formatSecretSkipWarning(path));
+  }
+  for (const path of prepared.audienceReviewPaths) {
+    console.error(
+      `Warning: skipped ${path}: source audience unknown; kept in review and not auto-retained.`,
+    );
+  }
+  for (const path of prepared.audienceNarrowerPaths) {
+    console.error(
+      `Warning: skipped ${path}: source audience is narrower than bank audience "${bankAudience}". Pass --allow-narrower-audience to override.`,
+    );
   }
 
   let relevance: RelevanceReport | undefined;
@@ -1029,6 +1062,14 @@ function printSeedPlan(input: {
   if (!input.dryRun && input.asyncRetain) {
     console.log(`${prefix}Mode: async`);
   }
+  if (prepared.audienceComparisons.length > 0) {
+    for (const line of formatAudienceGateLines({
+      comparisons: prepared.audienceComparisons,
+      dryRun: input.dryRun,
+    })) {
+      console.log(line);
+    }
+  }
   console.log("");
 
   if (prepared.sources.length === 0) {
@@ -1086,6 +1127,26 @@ function printSeedPlan(input: {
     console.log(
       `${prefix}Skipped ${prepared.skippedTombstoned} tombstoned fact(s) (use --force or change the source to retain again).`,
     );
+    console.log("");
+  }
+
+  if (prepared.skippedAudienceReview > 0) {
+    console.log(
+      `${prefix}Held ${prepared.skippedAudienceReview} fact(s) for audience review (unknown permissions; never auto-retained):`,
+    );
+    for (const path of prepared.audienceReviewPaths) {
+      console.log(`  ${path}`);
+    }
+    console.log("");
+  }
+
+  if (prepared.skippedAudienceNarrower > 0) {
+    console.log(
+      `${prefix}Refused ${prepared.skippedAudienceNarrower} fact(s) whose source audience is narrower than the bank:`,
+    );
+    for (const path of prepared.audienceNarrowerPaths) {
+      console.log(`  ${path}`);
+    }
     console.log("");
   }
 

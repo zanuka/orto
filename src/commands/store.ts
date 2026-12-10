@@ -1,10 +1,15 @@
 import { readFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
+import type { RepoVisibility } from "../config/audience.js";
 import { loadConfig, loadShareConfig, saveConfig } from "../config/load.js";
 import {
   assertApiKeyForConnection,
   resolveProjectConnection,
 } from "../config/connection.js";
+import {
+  resolveProjectBankAudience,
+  resolveRepoVisibilityForAudience,
+} from "../config/resolve-audience.js";
 import { detectProjectRoot } from "../project/detect-root.js";
 import { isGitWorktree } from "../project/worktree.js";
 import {
@@ -71,6 +76,8 @@ export interface StoreOptions {
   addFiles?: string;
   hindsightUrl?: string;
   apiKey?: string;
+  allowNarrowerAudience?: boolean;
+  repoVisibility?: RepoVisibility;
   judge?: string;
   confidence?: number;
   strict?: boolean;
@@ -602,15 +609,38 @@ export async function runStore(options: StoreOptions = {}): Promise<StoreResult>
     };
   }
 
+  const bankAudience = await resolveProjectBankAudience({
+    projectRoot,
+    config,
+  });
+  const repoVisibility = await resolveRepoVisibilityForAudience({
+    projectRoot,
+    ...(options.repoVisibility !== undefined
+      ? { override: options.repoVisibility }
+      : {}),
+  });
   const prepared = await prepareSeed({
     projectRoot,
     bankId: config.bankId,
     force,
     only: new Set(retainSelected),
+    bankAudience,
+    allowNarrowerAudience: options.allowNarrowerAudience ?? false,
+    repoVisibility,
     ...(config.scanner !== undefined ? { scanner: config.scanner } : {}),
   });
   for (const path of prepared.secretSkipPaths) {
     console.error(formatSecretSkipWarning(path));
+  }
+  for (const path of prepared.audienceReviewPaths) {
+    console.error(
+      `Warning: skipped ${path}: source audience unknown; kept in review and not auto-retained.`,
+    );
+  }
+  for (const path of prepared.audienceNarrowerPaths) {
+    console.error(
+      `Warning: skipped ${path}: source audience is narrower than bank audience "${bankAudience}". Pass --allow-narrower-audience to override.`,
+    );
   }
 
   if (prepared.factsToRetain.length === 0) {

@@ -261,7 +261,7 @@ Keep-and-connect control plane for [#104](https://github.com/zanuka/orto/issues/
   - [ ] Deterministic bank routing in config (free path for [JEV-32](https://github.com/zanuka/orto/issues/47)) ([#113](https://github.com/zanuka/orto/issues/113))
   - [ ] Repo-qualified document ids for banks written by more than one repo ([#111](https://github.com/zanuka/orto/issues/111))
   - [ ] `orto mcp`: wire shared banks a project reads beside its own bank ([#112](https://github.com/zanuka/orto/issues/112))
-  - [ ] Audience guard: refuse knowledge whose readers are narrower than the bank's readers ([#110](https://github.com/zanuka/orto/issues/110))
+  - [x] Audience guard: refuse knowledge whose readers are narrower than the bank's readers ([#110](https://github.com/zanuka/orto/issues/110))
 - [ ] External durable sources (beyond git repos)
   - [x] `orto import`: Markdown snapshots of external pages with source frontmatter ([#107](https://github.com/zanuka/orto/issues/107))
   - [x] Prune external sources when a page is gone, archived, or moved ([#108](https://github.com/zanuka/orto/issues/108))

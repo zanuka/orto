@@ -1,5 +1,10 @@
 import { z } from "zod";
 import { OrtoError } from "../utils/errors.js";
+import {
+  BANK_AUDIENCES,
+  bankAudienceFromProfile,
+  type BankAudience,
+} from "./audience.js";
 
 export const DEPLOYMENT_PROFILES = [
   "local",
@@ -24,6 +29,7 @@ export const ShareConfigSchema = z.object({
   profile: z.enum(DEPLOYMENT_PROFILES),
   baseUrl: z.string().url().optional(),
   mcpAuth: z.enum(MCP_AUTH_MODES).optional(),
+  audience: z.enum(BANK_AUDIENCES).optional(),
 });
 
 export type ShareConfig = z.infer<typeof ShareConfigSchema>;
@@ -59,10 +65,12 @@ export function createShareConfig(input: {
   profile: DeploymentProfile;
   baseUrl?: string;
   mcpAuth?: McpAuthMode;
+  audience?: BankAudience;
 }): ShareConfig {
   const share: ShareConfig = {
     version: 1,
     profile: input.profile,
+    audience: input.audience ?? bankAudienceFromProfile(input.profile),
   };
   if (input.baseUrl !== undefined) {
     share.baseUrl = input.baseUrl.replace(/\/+$/, "");

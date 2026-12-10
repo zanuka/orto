@@ -95,7 +95,7 @@ Prefer **official** servers the operator already runs.
 
 - **Read**: `getConfluenceContent`.
 - **Revision**: integer content version from the current page or `listConfluenceContentVersions` (newest first). Stringify the version for the opaque `revision` field.
-- **Audience**: use space/page permission hints when the server exposes them; otherwise leave `audienceHint` unknown and keep the page in review for #110.
+- **Audience**: use space/page permission hints when the server exposes them; otherwise leave `audienceHint` unknown and keep the page in review for the audience guard.
 - **Fit**: strongest revision contract of the three.
 
 ### Google Docs (Docs MCP and/or Drive MCP)
@@ -194,7 +194,7 @@ Non-markdown native formats are an adapter problem, not an extractor fork.
 | [#107](https://github.com/zanuka/orto/issues/107) | Shipped: `orto import`, frontmatter, revision no-op, secret scan before write, MCP adapters in `src/external/` |
 | [#108](https://github.com/zanuka/orto/issues/108) | Shipped: prune page-gone / archived / moved via MCP re-check; unreachable is a warning; status drift requires the page to still resolve |
 | [#109](https://github.com/zanuka/orto/issues/109) | Shipped: free-path content secret scan before import write and before seed/store retain (no judge required) |
-| [#110](https://github.com/zanuka/orto/issues/110) | Refuse knowledge whose readers are narrower than the bank's readers |
+| [#110](https://github.com/zanuka/orto/issues/110) | Shipped: bank audience on share/profile, refuse narrower external pages and private repos into wider banks, hold unknown permissions in review, `--dry-run` prints the comparison |
 
 No separate adapter issue is filed.
 The MCP client adapter module and provider matrix (Notion / Confluence / Docs) ship as part of #107 so import has a real read path on day one.

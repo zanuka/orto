@@ -1,5 +1,14 @@
 import { dirname, join } from "node:path";
-import { loadConfig, saveConfig } from "../config/load.js";
+import {
+  buildAudienceComparison,
+  formatAudienceGateLines,
+  normalizeExternalAudienceHint,
+  refuseNarrowerAudience,
+  resolveBankAudience,
+  type AudienceComparison,
+  type BankAudience,
+} from "../config/audience.js";
+import { loadConfig, loadShareConfig, saveConfig } from "../config/load.js";
 import type {
   ExternalAllowlistEntry,
   ExternalProvider,
@@ -33,11 +42,11 @@ export interface ImportOptions {
   add?: boolean;
   force?: boolean;
   dryRun?: boolean;
+  allowNarrowerAudience?: boolean;
   cwd?: string;
   callTool?: ExternalToolCaller;
   now?: () => Date;
 }
-
 export type ImportOutcome =
   | "written"
   | "dry-run"
@@ -55,8 +64,11 @@ export interface ImportResult {
     source_url: string;
     source_revision: string;
     imported_at: string;
+    source_audience: BankAudience | "unknown";
   };
+  audience: AudienceComparison;
   addedToAllowlist: boolean;
+  audienceReview: boolean;
   markdownPreview?: string;
 }
 
@@ -106,6 +118,7 @@ function validateSnapshotPath(
 function buildSnapshotMarkdown(input: {
   page: ExternalPageRead;
   importedAt: string;
+  sourceAudience: BankAudience | "unknown";
 }): string {
   const body = input.page.bodyMarkdown.replace(/^\uFEFF?/, "").trimEnd();
   return [
@@ -113,6 +126,7 @@ function buildSnapshotMarkdown(input: {
     `source_url: ${JSON.stringify(input.page.canonicalUrl)}`,
     `source_revision: ${JSON.stringify(input.page.revision)}`,
     `imported_at: ${JSON.stringify(input.importedAt)}`,
+    `source_audience: ${JSON.stringify(input.sourceAudience)}`,
     "---",
     "",
     body,
@@ -156,9 +170,20 @@ export async function runImport(
   const cwd = options.cwd ?? process.cwd();
   const projectRoot = await detectProjectRoot(cwd);
   const config = await loadConfig(projectRoot);
+  const share = await loadShareConfig(projectRoot);
   const dryRun = options.dryRun ?? false;
+  const allowNarrowerAudience = options.allowNarrowerAudience ?? false;
   const now = options.now?.() ?? new Date();
   const importedAt = now.toISOString();
+  const bankAudience = resolveBankAudience({
+    ...(config.audience !== undefined
+      ? { audience: config.audience }
+      : share?.audience !== undefined
+        ? { audience: share.audience }
+        : {}),
+    profile:
+      share?.profile ?? config.deploymentProfile ?? "local",
+  });
 
   let entry = findAllowlistEntry(config, options.urlOrId);
   let addedToAllowlist = false;
@@ -238,6 +263,21 @@ export async function runImport(
     (await loadExternalRevisions(projectRoot)) ??
     createEmptyExternalRevisions();
   const prior = revisions.external[allowlistId];
+  const sourceAudience = normalizeExternalAudienceHint(page.audienceHint);
+  const audience = buildAudienceComparison({
+    sourceLabel: page.canonicalUrl,
+    sourceAudience,
+    bankAudience,
+  });
+
+  if (
+    audience.verdict === "narrower" &&
+    !allowNarrowerAudience &&
+    !dryRun
+  ) {
+    refuseNarrowerAudience(audience);
+  }
+
   if (
     !options.force &&
     prior !== undefined &&
@@ -254,19 +294,28 @@ export async function runImport(
         source_url: page.canonicalUrl,
         source_revision: page.revision,
         imported_at: prior.fetchedAt,
+        source_audience: sourceAudience,
       },
+      audience,
       addedToAllowlist: false,
+      audienceReview: audience.verdict === "unknown",
     };
   }
 
   assertNoInlineSecrets(page.canonicalUrl, page.bodyMarkdown);
 
-  const markdown = buildSnapshotMarkdown({ page, importedAt });
+  const markdown = buildSnapshotMarkdown({
+    page,
+    importedAt,
+    sourceAudience,
+  });
   const frontmatter = {
     source_url: page.canonicalUrl,
     source_revision: page.revision,
     imported_at: importedAt,
+    source_audience: sourceAudience,
   };
+  const audienceReview = audience.verdict === "unknown";
 
   if (dryRun) {
     return {
@@ -277,7 +326,9 @@ export async function runImport(
       url: page.canonicalUrl,
       snapshotPath,
       frontmatter,
+      audience,
       addedToAllowlist,
+      audienceReview,
       markdownPreview: markdown,
     };
   }
@@ -332,7 +383,9 @@ export async function runImport(
     url: page.canonicalUrl,
     snapshotPath,
     frontmatter,
+    audience,
     addedToAllowlist,
+    audienceReview,
   };
 }
 
@@ -341,6 +394,14 @@ export function printImportResult(result: ImportResult): void {
     result.outcome === "dry-run" || result.outcome === "would-add"
       ? "[dry-run] "
       : "";
+
+  for (const line of formatAudienceGateLines({
+    comparisons: [result.audience],
+    dryRun:
+      result.outcome === "dry-run" || result.outcome === "would-add",
+  })) {
+    console.log(line);
+  }
 
   if (result.outcome === "unchanged") {
     console.log(
@@ -361,6 +422,15 @@ export function printImportResult(result: ImportResult): void {
     `${prefix}source_revision: ${result.frontmatter.source_revision}`,
   );
   console.log(`${prefix}imported_at: ${result.frontmatter.imported_at}`);
+  console.log(
+    `${prefix}source_audience: ${result.frontmatter.source_audience}`,
+  );
+
+  if (result.audienceReview) {
+    console.log(
+      `${prefix}Audience unknown: snapshot may be written for review, but seed/store will not auto-retain it.`,
+    );
+  }
 
   if (result.outcome === "written") {
     console.log(

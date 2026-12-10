@@ -157,13 +157,16 @@ Portable project identity stays in `config.json`; host strategy lives in the sha
 | `--profile <name>` | `local`, `lan`, `vpn`, `public`, or `hindsight-cloud` |
 | `--base-url <url>` | Non-secret base URL (required for `lan` / `vpn` / `public`) |
 | `--mcp-auth <mode>` | Cloud MCP mode: `api-key` (default) or `oauth` |
+| `--audience <level>` | Optional bank audience override (`private`, `shared_limited`, `teamspace`, `lan`, `vpn`, `org`, `public`). Defaults from the profile |
 | `--validate` | Validate the active profile without writing |
 | `--dry-run` | Preview `share.json` / `deploymentProfile` updates |
 | `--judge jev` | Before `public` or `hindsight-cloud`, run the share safety gate. Orto refuses the write when the docs cannot pass `public_ok` |
 | `--confidence <n>` | Minimum confidence for that gate (default 0.8) |
 
-Prints security defaults and trade-offs for the chosen profile.
+Prints security defaults, trade-offs, and the resolved bank audience for the chosen profile.
+`share.json` records that audience so import/seed/store can refuse narrower sources.
 Without `--judge`, share keeps those Phase 4 checks only.
+The audience guard runs on the free path and composes with `--judge jev` share safety.
 Cloud skips local Docker; see [hindsight-cloud.md](./hindsight-cloud.md).
 See [share safety](./jev.md#share-safety).
 
@@ -189,9 +192,11 @@ Scan durable sources, extract high-signal candidates, and retain them into the c
 
 | Flag | Description |
 |------|-------------|
-| `--dry-run` | Preview candidates without retaining or writing the seed manifest. With `--judge jev`, may recall up to 5 observation summaries and preview extracted facts (both read-only) |
+| `--dry-run` | Preview candidates without retaining or writing the seed manifest. With `--judge jev`, may recall up to 5 observation summaries and preview extracted facts (both read-only). Prints audience comparisons when present |
 | `--force` | Re-seed even when source content hashes are unchanged |
 | `--refresh-mental-models` | After retain, refresh declared mental models (opt-in; may overlap `refresh_after_consolidation`) |
+| `--allow-narrower-audience` | Allow retain when a source or private repo is narrower than the bank audience |
+| `--repo-visibility <level>` | Override detected repo visibility (`private`, `internal`, `public`, `unknown`) |
 | `--hindsight-url <url>` | Override Hindsight base URL |
 | `--api-key <key>` | Hindsight API key (or set env vars above) |
 | `--async` | Submit retain asynchronously to Hindsight |
@@ -513,10 +518,13 @@ orto import https://www.notion.so/...
 | `--provider <name>` | `notion`, `confluence`, or `gdocs` when URL detection is ambiguous |
 | `--add` | Explicitly adopt the URL onto `externalSources.allowlist`, then import |
 | `--force` | Rewrite even when `source_revision` is unchanged |
-| `--dry-run` | Preview target path and frontmatter; write nothing (still reads through MCP) |
+| `--allow-narrower-audience` | Allow a page whose readers are narrower than the bank audience |
+| `--dry-run` | Preview target path, frontmatter, and audience comparison; write nothing (still reads through MCP) |
 
-`--dry-run` prints the target path plus `source_url` / `source_revision` / `imported_at` and does not write config, the snapshot, or `.orto/local` revision state.
-A live import writes frontmatter (`source_url`, `source_revision`, `imported_at`) above the Markdown body.
+`--dry-run` prints the audience comparison plus `source_url` / `source_revision` / `imported_at` / `source_audience` and does not write config, the snapshot, or `.orto/local` revision state.
+A live import writes frontmatter (`source_url`, `source_revision`, `imported_at`, `source_audience`) above the Markdown body.
+A page whose audience is narrower than the bank is refused unless `--allow-narrower-audience` is set.
+Unknown page permissions may write a snapshot for review, but seed/store will not auto-retain them.
 Re-import with an unchanged revision is a no-op unless `--force`.
 Secret-bearing page bodies are refused before write.
 

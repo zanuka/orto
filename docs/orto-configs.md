@@ -66,6 +66,8 @@ Written by `orto init`. Portable project identity for this repo.
 | `provider` | Memory backend (`hindsight` today). |
 | `root` | Project root relative to config (usually `"."`). |
 | `deploymentProfile` | Optional share profile hint: `local` (default), `lan`, `vpn`, `public`, `hindsight-cloud`. |
+| `audience` | Optional bank audience override used by the audience guard (`private` … `public`). |
+| `sharedBanks` | Optional list of shared banks this project reads (`bankId`, optional `audience`, `description`). |
 | `docker.containerName` / `volumeName` | Which **local Docker server** hosts banks: not 1:1 with `bankId`. Skip under Cloud. |
 | `hindsightBaseUrl` | Optional default Hindsight URL (still overridable by env / CLI / share). |
 | `scanner.include` | Optional globs. When set, `seed` and `store` discover these paths instead of the default README / STRATEGY / VISION / docs / ADR walk. |
@@ -82,15 +84,20 @@ Written by `orto share`. Commit this file. It names how teammates reach the bank
 {
   "version": 1,
   "profile": "lan",
-  "baseUrl": "http://192.168.1.10:8888"
+  "baseUrl": "http://192.168.1.10:8888",
+  "audience": "lan"
 }
 ```
 
-| Profile | Base URL strategy | Notes |
-|---------|-------------------|-------|
-| `local` | `http://localhost:8888` | Minimal exposure; Docker helper OK |
-| `lan` / `vpn` / `public` | Required `baseUrl` in share.json | Network auth differs; API keys still recommended |
-| `hindsight-cloud` | `https://api.hindsight.vectorize.io` | API key required; optional `--mcp-auth oauth` |
+| Profile | Base URL strategy | Default audience | Notes |
+|---------|-------------------|------------------|-------|
+| `local` | `http://localhost:8888` | `private` | Minimal exposure; Docker helper OK |
+| `lan` / `vpn` / `public` | Required `baseUrl` in share.json | `lan` / `vpn` / `public` | Network auth differs; API keys still recommended |
+| `hindsight-cloud` | `https://api.hindsight.vectorize.io` | `org` | API key required; optional `--mcp-auth oauth` |
+
+`audience` is the bank's reader width for the free-path audience guard.
+Override with `orto share --audience <level>` or `config.audience`.
+Optional `sharedBanks[]` entries may also declare an `audience` for banks this project reads.
 
 Never put API keys in `share.json`.
 Use env vars.

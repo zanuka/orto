@@ -104,6 +104,11 @@ describe("nextManifest", () => {
       skippedTombstoned: 0,
       skippedSecrets: 0,
       secretSkipPaths: [],
+      audienceComparisons: [],
+      skippedAudienceReview: 0,
+      audienceReviewPaths: [],
+      skippedAudienceNarrower: 0,
+      audienceNarrowerPaths: [],
     };
 
     const manifest = nextManifest(previous, "bank", prepared, new Set(), {
@@ -164,6 +169,11 @@ describe("nextManifest", () => {
       skippedTombstoned: 0,
       skippedSecrets: 0,
       secretSkipPaths: [],
+      audienceComparisons: [],
+      skippedAudienceReview: 0,
+      audienceReviewPaths: [],
+      skippedAudienceNarrower: 0,
+      audienceNarrowerPaths: [],
     };
     const budgetFactIds = new Set([
       "orto:docs/adr/0001.md#decision",
