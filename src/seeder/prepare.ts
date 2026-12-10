@@ -62,6 +62,7 @@ export async function prepareSeed(input: {
   bankAudience?: BankAudience;
   allowNarrowerAudience?: boolean;
   repoVisibility?: RepoVisibility;
+  repoKey?: string;
 }): Promise<PreparedSeed> {
   const commit = await resolveGitCommit(input.projectRoot);
   const allSources = await findDurableSources(input.projectRoot, input.scanner);
@@ -77,6 +78,10 @@ export async function prepareSeed(input: {
   const force = input.force ?? false;
   const bankAudience = input.bankAudience ?? "private";
   const allowNarrowerAudience = input.allowNarrowerAudience ?? false;
+  const extractOptions = {
+    ...(commit !== undefined ? { commit } : {}),
+    ...(input.repoKey !== undefined ? { repoKey: input.repoKey } : {}),
+  };
   const prepared: PreparedSource[] = [];
   const factsToRetain: CandidateFact[] = [];
   const secretSkipPaths = new Set<string>();
@@ -112,11 +117,7 @@ export async function prepareSeed(input: {
 
   for (const source of sources) {
     const content = await readFile(source.absolutePath, "utf8");
-    const extracted = extractFromSource(
-      source,
-      content,
-      commit !== undefined ? { commit } : {},
-    );
+    const extracted = extractFromSource(source, content, extractOptions);
 
     const previous = manifest.sources[source.relativePath];
     const hashMatch =

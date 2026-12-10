@@ -9,6 +9,10 @@ import {
 } from "../config/connection.js";
 import { bankTemplatePath } from "../config/paths.js";
 import {
+  repoKeyForExtraction,
+  resolveDocumentIdMode,
+} from "../config/document-ids.js";
+import {
   resolveProjectBankAudience,
   resolveRepoVisibilityForAudience,
 } from "../config/resolve-audience.js";
@@ -183,6 +187,8 @@ export async function runSeed(options: SeedOptions = {}): Promise<SeedResult> {
       ? { override: options.repoVisibility }
       : {}),
   });
+  const documentIdMode = resolveDocumentIdMode(config);
+  const repoKey = repoKeyForExtraction(documentIdMode);
   let prepared = await prepareSeed({
     projectRoot,
     bankId: config.bankId,
@@ -190,6 +196,7 @@ export async function runSeed(options: SeedOptions = {}): Promise<SeedResult> {
     bankAudience,
     allowNarrowerAudience: options.allowNarrowerAudience ?? false,
     repoVisibility,
+    ...(repoKey !== undefined ? { repoKey } : {}),
     ...(config.scanner !== undefined ? { scanner: config.scanner } : {}),
   });
   for (const path of prepared.secretSkipPaths) {

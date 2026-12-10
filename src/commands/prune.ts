@@ -1,3 +1,7 @@
+import {
+  repoKeyForExtraction,
+  resolveDocumentIdMode,
+} from "../config/document-ids.js";
 import { loadConfig, loadShareConfig } from "../config/load.js";
 import {
   assertApiKeyForConnection,
@@ -143,6 +147,8 @@ export async function runPrune(
   const documents = await client.listAllDocuments(config.bankId);
   const documentIds = documents.map((d) => d.id);
 
+  const documentIdMode = resolveDocumentIdMode(config);
+  const repoKey = repoKeyForExtraction(documentIdMode);
   const basePlan = await buildPrunePlan({
     projectRoot,
     documentIds,
@@ -150,6 +156,7 @@ export async function runPrune(
       ? { documentId: options.documentId }
       : {}),
     ...(options.source !== undefined ? { source: options.source } : {}),
+    ...(repoKey !== undefined ? { repoKey } : {}),
   });
 
   const externalScan = await scanExternalAllowlist({

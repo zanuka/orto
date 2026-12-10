@@ -44,7 +44,11 @@ export async function loadCurrentExcerptForDocumentId(input: {
       relativePath: sourcePath,
       kind: guessSourceKind(sourcePath),
     };
-    const extracted = extractFromSource(source, content);
+    const extracted = extractFromSource(
+      source,
+      content,
+      parsed.repoKey !== undefined ? { repoKey: parsed.repoKey } : {},
+    );
     const fact =
       extracted.facts.find((item) => item.id === input.documentId) ??
       extracted.heuristicSkips.find((item) => item.id === input.documentId);

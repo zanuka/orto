@@ -289,6 +289,7 @@ The extractor is **heuristic**, not an LLM:
 - Attaches provenance: source path, source kind, optional git commit (`git rev-parse HEAD`)
 
 Each candidate gets a stable id used as Hindsight `document_id`, e.g. `orto:README.md#core-principles`. Re-retaining the same id upserts in Hindsight.
+When `multiRepoBank` is true, ids are repo-qualified (`orto:<repoKey>:<path>#<section>`) so more than one repository can write the same bank without collisions. Single-repo banks keep the unqualified form.
 
 ## Seeder and incremental re-seed
 

@@ -106,6 +106,8 @@ export const OrtoConfigSchema = z.object({
   deploymentProfile: z.enum(DEPLOYMENT_PROFILES).optional(),
   audience: z.enum(BANK_AUDIENCES).optional(),
   sharedBanks: z.array(SharedBankSchema).optional(),
+  multiRepoBank: z.boolean().optional(),
+  repoKey: z.string().min(1).optional(),
   docker: DockerConfigSchema.optional(),
   store: StoreConfigSchema.optional(),
   scanner: ScannerConfigSchema.optional(),

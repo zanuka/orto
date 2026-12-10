@@ -68,6 +68,8 @@ Written by `orto init`. Portable project identity for this repo.
 | `deploymentProfile` | Optional share profile hint: `local` (default), `lan`, `vpn`, `public`, `hindsight-cloud`. |
 | `audience` | Optional bank audience override used by the audience guard (`private` … `public`). |
 | `sharedBanks` | Optional list of shared banks this project reads (`bankId`, optional `audience`, `description`). |
+| `multiRepoBank` | When `true`, this project writes into a bank that more than one repository may write. Document ids become `orto:<repoKey>:<path>#<section>`. Default is single-repo ids (`orto:<path>#<section>`). |
+| `repoKey` | Stable slug for this repository when `multiRepoBank` is true. Set explicitly in config; Orto never derives it from the directory name. |
 | `docker.containerName` / `volumeName` | Which **local Docker server** hosts banks: not 1:1 with `bankId`. Skip under Cloud. |
 | `hindsightBaseUrl` | Optional default Hindsight URL (still overridable by env / CLI / share). |
 | `scanner.include` | Optional globs. When set, `seed` and `store` discover these paths instead of the default README / STRATEGY / VISION / docs / ADR walk. |
@@ -121,6 +123,30 @@ Example for a docs tree plus published MDX, with presentation workspaces and und
 Bank id defaults to a slug of the project directory name; it is never hardcoded to `orto` for other projects. One Docker container is a Hindsight **server** that can hold many banks.
 
 Never store API keys here. Use `ORTO_HINDSIGHT_API_KEY` / `HINDSIGHT_API_KEY` or `--api-key`.
+
+### Multi-repo banks
+
+Most projects keep a single-writer bank. Document ids stay `orto:<path>#<section>`.
+
+When more than one repository writes the same bank, every writer sets:
+
+```json
+{
+  "multiRepoBank": true,
+  "repoKey": "acme-api"
+}
+```
+
+`repoKey` is an explicit slug in config. Orto never derives it from the directory name.
+Ids then look like `orto:acme-api:README.md#architecture`.
+Prune path-gone / section-gone only considers documents for this `repoKey`, so repo A never auto-selects repo B's documents.
+
+#### Migrating a single-repo bank to multi-writer
+
+1. Pick a stable `repoKey` for each writing repository and set `multiRepoBank: true` in each `.orto/config.json`.
+2. Re-seed from each repo so new qualified ids are retained.
+3. Explicitly prune the old unqualified ids (`orto:<path>#<section>`) with `orto prune --document-id … --yes` (or `--source`) once the new ids are in place.
+4. Do not expect automatic rewrite of existing bank documents. Unqualified and qualified ids are different namespaces.
 
 ---
 
@@ -176,7 +202,8 @@ Written by live `orto seed` and `orto store`. Tracks **what was already retained
 
 - Per source path: content hash, list of stable fact / `document_id`s, last seeded time
 - Unchanged files are skipped on the next `seed` unless you pass `--force`
-- Fact ids look like `orto:README.md#the-vision`: Hindsight upserts by id instead of duplicating
+- Fact ids look like `orto:README.md#the-vision` for single-repo banks: Hindsight upserts by id instead of duplicating
+- Multi-writer banks (`multiRepoBank: true`) use `orto:<repoKey>:README.md#the-vision` so two repos cannot overwrite the same section
 
 This is **machine-local seed state**, not documentation. Prefer keeping it out of git (`.orto/local/` is gitignored). The bank in Hindsight is the shared memory; the manifest only speeds up re-seed on this machine.
 
