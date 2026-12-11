@@ -17,9 +17,9 @@ Default Hindsight will retain whatever you hand it and extract facts from it. Th
 
 | Default Hindsight | Orto on top |
 |---|---|
-| You decide what to `retain` | Scanner finds durable sources (README, `/docs`, ADRs, `AGENTS.md`) and surfaces candidates |
+| You decide what to `retain` | The default scanner finds root README and vision files, docs, and ADRs. `AGENTS.md` guides agents; it is not a default seed source. |
 | Facts are extracted from whatever you send | Heuristics already prefer decisions, invariants, architecture over changelogs, TOCs, badge walls |
-| Full re-ingest if you want freshness | Hash-gated incremental `seed` — only changed sections are re-retained |
+| Full re-ingest if you want freshness | `seed` checks the file hash before sending section-level retain items. Editing one section can still resend others from the same file. |
 | Provenance is whatever you attach | Source path + commit are first-class |
 | MCP is yours to wire | `orto mcp` emits ready configs/rules for Claude Code, Codex, Cursor, Pi, and other popular harnesses (Grok Build native emission tracked in [#163](https://github.com/zanuka/orto/issues/163)) |
 | Bank mission / directives are manual | `init` / `configure` generate a bank template from the repo shape |
@@ -36,28 +36,30 @@ Default Hindsight will retain whatever you hand it and extract facts from it. Th
 
 Hindsight 0.10.1 already has an opt-in Jev *reranker* for recall (listwise Choice over candidates). That improves ordering of what is already in the bank. It does **not** decide what should enter the bank.
 
-Orto’s Jev layer is the pre-retain and runtime gate:
+The heuristic is the default retain path.
+In the [seed benchmarks](./benchmarks/jev-effectiveness.md), Jev alone at the default confidence threshold missed needed ADRs.
+The optional judge can still help an operator compare candidates, rank a limited retain budget, or review a proposal.
 
 | Problem with “just upload the docs” | What `--judge jev` does |
 |---|---|
 | Changelogs, TOCs, generated API dumps, meeting notes still get retained | Noul `is_durable` / `is_ephemeral` + Score `durability` on the **section**, not the whole file |
 | A README is 20% architecture, 80% badges | Section-level keep/skip (`path#section`) so one file can produce mixed rows |
-| Agents `retain` “I just tried X” through MCP | JEV-22: deny session fluff; suggest `seed` / `store` instead. Default deny on low confidence |
 | Huge monorepo diff, only a few real decisions | Rank candidates against a retain budget; you confirm |
 | Extracted facts that the source does not actually support | Citation check after the extract preview: a high-confidence unsupported fact is not retained |
 | You don’t know if the filter is better than heuristics | Golden-set (JEV-34) so offline keep/skip can improve even if most users never enable Jev |
 
-**The operator loop:**
+**Preview an optional judgment:**
 
 ```text
 orto seed --dry-run --judge jev
 → table of path, heading, keep/skip, scores, confidence
 → high-confidence rejects skipped
 → low-confidence items stay in review
-→ only then does Hindsight retain run
+→ no retain or manifest write
 ```
 
-No key / no `--judge jev` → today’s heuristic path, zero TypeSafe calls. Jev never writes the bank or the repo; Orto still owns the side effects.
+Without `--judge jev`, the CLI makes no TypeSafe calls, even if a key is set.
+Jev never writes the bank or the repo.
 
 ---
 
@@ -69,15 +71,18 @@ No key / no `--judge jev` → today’s heuristic path, zero TypeSafe calls. Jev
 
 **Vs “we already have heuristics”:**
 
-> Heuristics drop a lot. They still let enough boilerplate through to matter. Jev is a second, typed pass with a confidence gate. If it isn’t better on a golden set of your own sections, leave it off — the offline path stays the default.
+> Compare the optional second pass with the heuristic on sections your agents need.
+> Fewer retained sections is not a win if the bank loses a decision the team relies on.
 
 **Vs Hindsight’s own Jev reranker:**
 
-> Their Jev ranks what is already stored. Ours decides what is worth storing, and stops agents from retaining chat into the company bank. Complementary, not a replacement.
+> Hindsight's reranker orders retrieved memories.
+> Orto selects reviewed sources before retain. It asks agents to propose doc changes instead of retaining chat; it does not intercept direct Hindsight MCP writes.
 
 **On cost and opt-in:**
 
-> It’s your TypeSafe key, not ours. Typical section call is ~1–2.5k input tokens at $0.042/MTok, output free — cents for a first seed of a normal service. Recurring cost is hash-changed sections + MCP retain attempts, not the whole bank every run. No key means no calls.
+> The default path needs no TypeSafe account.
+> If you opt in, the [measured seed scenarios](./benchmarks/jev-effectiveness.md) give a better basis for estimating costs than a per-repository flat rate.
 
 **On control:**
 
@@ -87,8 +92,8 @@ No key / no `--judge jev` → today’s heuristic path, zero TypeSafe calls. Jev
 
 ## Sources
 
-- [company-brain.md](./company-brain.md) — positioning for SWE teams
-- [jev-integration.md](../jev-integration.md) — job split and flow
+- [company-brain.md](./company-brain.md): positioning for SWE teams
+- [jev-integration.md](./jev-integration.md): job split and flow
 - [jev-benefits-and-costs.md](./jev-benefits-and-costs.md): cost model and opt-in contract
 - [benchmarks/jev-effectiveness.md](./benchmarks/jev-effectiveness.md): measured when `--judge jev` helps (and when it does not)
 - Hindsight 0.10.1 TypeSafe reranker docs (recall-only; complementary to Orto’s pre-retain gate)

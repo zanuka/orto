@@ -116,10 +116,12 @@ Example:
 
 `orto mcp` (and `--dry-run`) lists the project bank plus each shared bank.
 Shared banks are never a seed/store target from this repository.
+Listing a bank here does not change its server-side MCP permissions.
 
 ### Deterministic bank routes
 
-Route sections to another bank without Jev by listing path globs (first match wins) and optional heading filters (substring or `/regex/flags/`):
+Choose a bank for a section without Jev by listing path globs and optional heading filters (case-insensitive substring or `/pattern/flags`).
+The first matching rule wins:
 
 ```json
 {
@@ -134,10 +136,9 @@ Route sections to another bank without Jev by listing path globs (first match wi
 }
 ```
 
-`seed` and `store` stamp each candidate with the matched rule or `default`.
-Facts whose mapped `bankId` differs from `config.bankId` are not retained into the current bank (warnings + dry-run labels show the target and rule).
-Live retain into the other bank is still a later Phase 8 step.
-Optional `judgeBankRoute` remains an opt-in refinement for unmapped sections only.
+With this map, `orto seed --dry-run` shows `design-system` and the matching rule for a token section; an unmapped billing section shows `billing-service` and `default`.
+On the default heuristic path, seed and store skip a candidate mapped away from the project bank. They do not send it to the other bank.
+`judgeBankRoute` is a separate helper for harnesses, not a second routing pass that `seed` runs on unmapped sections.
 
 Never put API keys in `share.json`.
 Use env vars.

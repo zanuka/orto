@@ -44,14 +44,18 @@ Unlink when done: `npm unlink -g @orto-ai/cli` (or `pnpm unlink --global @orto-a
 
 - Search existing issues before opening a new one.
 - Use clear titles and include reproduction steps or concrete examples when reporting bugs.
-- For feature ideas, explain the problem you’re trying to solve and how it fits the current roadmap.
+- For feature ideas, explain the problem and check the proposed behavior against the “aligns” and “should be resisted” tests in the [Vision](./STRATEGY.md#vision).
+  The roadmap tracks work; the Vision sets its scope.
 
 ### Pull Requests
 
 - Keep PRs focused. Small, reviewable changes are preferred over large ones.
+- If an issue suggests more than one implementation, explain the choice that matters for the Vision.
+  For example, a test showing that a routing rule works without a TypeSafe key is better evidence than saying the change is local-first.
 - Update documentation (README, ROADMAP, AGENTS.md) when behavior or public surface changes.
 - Prefer adding tests for core domain logic (extraction, bank templates, etc.) when practical.
 - Follow the coding standards outlined in `AGENTS.md` and the Cursor rules.
+  Keep Orto development policy in the repository's contributor rules, not in the agent instructions `orto mcp` generates for other projects.
 
 ### Commit Messages
 

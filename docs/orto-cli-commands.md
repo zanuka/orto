@@ -193,7 +193,7 @@ Scan durable sources, extract high-signal candidates, and retain them into the c
 | Flag | Description |
 |------|-------------|
 | `--dry-run` | Preview candidates without retaining or writing the seed manifest. With `--judge jev`, may recall up to 5 observation summaries and preview extracted facts (both read-only). Prints audience comparisons and `bankRoutes` (bank + rule per section) when present |
-| `--force` | Re-seed even when source content hashes are unchanged |
+| `--force` | Send current candidates even when source hashes match. Hindsight may reuse existing extraction for identical text. |
 | `--refresh-mental-models` | After retain, refresh declared mental models (opt-in; may overlap `refresh_after_consolidation`) |
 | `--allow-narrower-audience` | Allow retain when a source or private repo is narrower than the bank audience |
 | `--repo-visibility <level>` | Override detected repo visibility (`private`, `internal`, `public`, `unknown`) |
@@ -289,7 +289,7 @@ Retain operator-selected durable markdown into the configured bank, on an ongoin
 | Flag | Description |
 |------|-------------|
 | `--dry-run` | Print `known` / `new` / `changed` / `unchanged` bucket counts (zeros explicit) and suggested next commands; no API calls |
-| `--force` | Re-store selected sources even when their content hash is unchanged |
+| `--force` | Resend candidates from the selected sources even when their hashes match. This does not guarantee re-extraction by Hindsight. |
 | `--async` | Submit retain asynchronously to Hindsight |
 | `-y, --yes` | Store changed known files only; print and skip new files rather than adopting them. Also answers yes to the plan confirmation and skips every retry prompt |
 | `--files <list>` | Comma-separated paths to store exactly (must pass the scanner/denylist); persists them onto `store.allowlist` |
@@ -671,5 +671,5 @@ Full procedure: [hindsight-upgrade.md](./hindsight-upgrade.md).
 - [Team sharing](./team-sharing.md): deployment profiles, share artifact, bank apply, multi-repo MCP
 - [Sensitive data](./sensitive-data.md): what the scanner denies before retain
 - [External sources](./external-sources.md): MCP-backed `orto import` for Notion / Confluence / Google Docs
-- [Jev integration](./jev-integration.md): planned judge, including optional `--judge jev` on prune
+- [Jev](./jev.md): optional `audit --judge jev` review plan and separate `prune --apply` step
 - [Hindsight Cloud](./hindsight-cloud.md): managed hosting instead of local Docker

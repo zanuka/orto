@@ -88,7 +88,8 @@ For still-on-disk claims that may be outdated, run `orto audit --judge jev` ([Je
 Orto deletes only after you confirm prune (or after `--yes` with an explicit selection).
 
 A company brain composes banks rather than merging repositories into one: each repository keeps its own bank and owner.
-List banks this project reads under `sharedBanks` in `.orto/config.json`; `orto mcp` emits one bank-scoped MCP entry per bank and marks shared banks read-only (see [STRATEGY.md](../STRATEGY.md#one-owner-per-bank) and [configs](./orto-configs.md)).
+List banks this project reads under `sharedBanks` in `.orto/config.json`; `orto mcp` emits a bank-scoped MCP entry for each one.
+The generated rules ask agents to read from those banks, not write to them. They do not change Hindsight permissions (see [One owner per bank](../STRATEGY.md#one-owner-per-bank) and [configuration](./orto-configs.md)).
 When more than one repository must write the same bank, set `multiRepoBank` and an explicit `repoKey` so document ids stay collision-free (see [configs](./orto-configs.md#multi-repo-banks)).
 To keep a section out of the wrong bank without Jev, set `bankRoutes` (path globs and optional headings) so seed skips retain into `config.bankId` when the map points elsewhere (see [configs](./orto-configs.md#deterministic-bank-routes)).
 
@@ -193,12 +194,9 @@ A Hindsight bank today is set up, seeded, and maintained without it.
 ## How Jev sharpens the bank
 
 [Jev](https://docs.typesafe.ai/introduction) (TypeSafe System One) is an optional judgment layer for this config.
-The seed relevance gate is available.
-The rest of the layer is still [Phase 7](../ROADMAP.md).
-Product rule: [jev.md](./jev.md).
-It is optional.
-Hindsight stays the memory bank.
-The CLI keeps today's heuristics when `ORTO_TYPESAFE_API_KEY` is unset and `--judge jev` is absent.
+The CLI uses heuristics unless you explicitly select a different judge; setting `ORTO_TYPESAFE_API_KEY` alone does not enable Jev.
+Hindsight stays the memory bank either way.
+The [effectiveness results](./benchmarks/jev-effectiveness.md) recommend keeping heuristics for retain and using Jev selectively for proposals, budget ranking, or audit.
 
 A company brain is only as good as the decisions that fill it: which section is durable, which memory is stale, which file belongs on the allowlist, and when a person should confirm.
 Those calls are conservative heuristics today.
@@ -215,7 +213,7 @@ A low score stays a preview until someone confirms.
 | Whether a known-file edit is worth retaining | Every changed allowlisted file is eligible. | `store --judge jev` skips wording-only edits (hash still updates) and holds temporary workarounds for review. A real claim change re-retains. |
 | Whether the template fits the repo | `configure` writes mission, directives, and starter mental models for you to review in git. | Jev scores that draft, suggests how aggressive extraction should be, proposes mental-model questions, and assigns tags the same way across sections. The prose stays in the template you commit. |
 | Whether the bank is still current | `seed` and `store` are additive. `orto prune` lists path-gone / section-gone candidates (and explicit selections) and deletes after you confirm. | `orto audit --judge jev` scores still-on-disk claims and writes a prune/refresh plan (keep / refresh / supersede / archive / delete-candidate). Low confidence stays as keep-for-review. Apply is a separate confirmation. A mental-model refresh is also separate. |
-| What an agent should trust | MCP exposes `recall`, `reflect`, and `retain` on the project bank. | An unsafe `retain` from the agent is refused. Recalled passages can be reranked before they fill a prompt. A still-true check can flag a memory the docs no longer support. The route picks `reflect`, `recall`, or a mental model for the question. |
+| What an agent should trust | Use the project bank for reviewed decisions; open the cited source when exact wording matters. | A harness can ask a judge whether a recalled passage is stale. Enabling Jev in Orto does not block direct MCP writes. |
 | When Firstmate should use the bank | The `project-bank` skill is recall-only. Crewmates do not seed or store. | Jev can say whether the task needs this bank, which bank, and whether the outcome is a doc update, a pull request, or both. Low confidence goes to the captain. A scout report is judged for seedability before anyone retains it. |
 | Before the bank is shared | You choose local, LAN, VPN, public self-host, or Hindsight Cloud. | A safety check runs before a public or Cloud share. The destination stays a Orto choice, with Hindsight first. |
 
