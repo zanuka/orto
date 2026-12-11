@@ -104,7 +104,7 @@ flowchart TD
 | `src/external/` | MCP client adapters for optional external sources (Notion / Confluence / Google Docs): harness mcp.json resolution, read contract, provider mappers |
 | `src/extractor/` | Conservative heuristics → candidate facts + provenance |
 | `src/providers/hindsight/` | Bank template, mental-model helpers, HTTP retain / list / delete / bank-apply / mental-model client |
-| `src/judge/` | Returns typed judgments; commands own retain, prune, and share. `buildJevState` filters sensitive input and caps excerpts before the TypeSafe call. Harness helpers such as `judgeMcpRetain` do not intercept Hindsight requests. Hindsight code must not import TypeSafe. See [Jev decisions and helpers](./jev.md). |
+| `src/judge/` | Returns typed judgments; commands own retain, prune, and share. `buildJevState` filters sensitive input and caps excerpts before the TypeSafe call. Harness helpers such as `judgeMcpRetain` are available library helpers that nothing in Orto calls yet and do not intercept Hindsight requests, so MCP retain is not gated. Hindsight code must not import TypeSafe. See [Jev decisions and helpers](./jev.md). |
 | `src/watcher/` | Seed enqueue helper for the high-signal gate (`collectSeedEnqueue`). No filesystem watcher and no CLI command yet |
 | `src/seeder/` | Prepare retain payload, incremental manifest, external revision state, prune planner, audit plan writer, tombstones (shared by `seed`, `store`, `audit`, `prune`, `import`) |
 | `src/integration/` | MCP URL + harness snippets + AGENTS/Cursor rule emitters + Firstmate `project-bank` skill |

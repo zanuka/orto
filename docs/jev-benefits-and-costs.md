@@ -123,7 +123,7 @@ Questions on a sanitized payload:
 - Noul `is_session_fluff`
 - Choice `action`: `allow | deny | suggest_seed_instead`
 
-Default deny on fluff or low confidence. The agent is told to use `orto seed` / `store`, not mid-session retain. With the judge off, conservative heuristic deny rules still apply to obvious chat-shaped payloads.
+The helper returns default deny on fluff or low confidence, but nothing in Orto calls it. Generated rules only ask the agent to use `orto seed` / `store`, not mid-session retain. With the judge off, conservative heuristic deny rules still apply to obvious chat-shaped payloads.
 
 **User-visible result:** the bank stays a company brain, not a transcript dump — even when several harnesses are pointed at the same MCP server.
 
@@ -202,7 +202,7 @@ orto seed --dry-run --judge jev
 # apply keep/skip only where confidence ≥ threshold (default documented in docs/jev.md)
 orto seed --judge jev --confidence 0.8
 
-# runtime MCP retain gate (harness-level; default off unless the emitted snippet enables it)
+# MCP retain helper (judgeMcpRetain; library helper, nothing in Orto calls it yet, so MCP retain is not gated)
 # ORTO_TYPESAFE_API_KEY must be present in the MCP server environment
 ```
 
@@ -210,7 +210,7 @@ Recommended enable order:
 
 1. Dry-run seed on a repo you already know (Orto itself, Strumentario, or a docs-heavy service).
 2. Compare the table to heuristics. If it is not obviously better on ADRs vs changelog/TOC, stop.
-3. Turn on the MCP retain guardrail. That is the runtime damage-control switch.
+3. Optionally call the `judgeMcpRetain` helper from your own harness. Orto does not call it, so it is not a gate.
 4. Add audit/prune annotation once you trust the questions.
 5. Leave recall-time verify and Firstmate routing off until you measure extra latency.
 
@@ -314,7 +314,7 @@ A first seed is a one-time (or rare) bill. Incremental re-seed should only judge
 | Active monorepo, many markdown touches, hash-gated | 100–400 | **$0.01–$0.04** |
 | Watcher on every save with no high-signal gate (JEV-13 off) | thousands | Avoid. JEV-13 exists so the watcher does not become a meter. |
 
-#### C. MCP `retain` guardrail (JEV-22) — the recurring runtime cost
+#### C. MCP `retain` helper (JEV-22): the recurring cost if a harness calls it
 
 State is a short agent payload, usually smaller than a docs section. Use **~800–1,200 tokens** per attempt.
 
@@ -324,7 +324,7 @@ State is a short agent payload, usually smaller than a docs section. Use **~800�
 | Several harnesses, sloppy retain | 40 | ~880 | **~ $0.04** |
 | Unconstrained agents retaining every turn | 500 | ~11,000 | **~ $0.45** — fix the agent rules; do not just pay |
 
-Default deny on fluff also means many attempts never reach Hindsight. The Jev bill here is insurance against a dirty bank, not a feature tax.
+Where a harness calls the helper, default deny on fluff means many attempts never reach Hindsight. The Jev bill here is insurance against a dirty bank, not a feature tax.
 
 #### D. `audit` / prune annotation (JEV-14)
 
@@ -353,7 +353,7 @@ These sit on the hot path. A naive “score every recalled passage on every agen
 | Bank route (`judgeBankRoute`) | One Choice call when two or more banks are configured | Env flag off by default (`ORTO_JEV_BANK_ROUTE`); single-bank seed keeps `in_scope` |
 | Destination kind (`judgeDestinationKind`) | One Choice call before seed | Env flag off by default (`ORTO_JEV_DESTINATION_KIND`); missing Mem0/Graphiti falls back to Hindsight |
 
-**Guidance:** enable seed + MCP retain first. Measure. Only then put Jev on recall packing (`packRecallContext({ rank: true })`), still-true verify (`judgeRecallVerified` / `ORTO_JEV_RECALL_VERIFY=1`), lookup routing (`judgeLookupRoute` / `ORTO_JEV_LOOKUP_ROUTE=1`), needs-bank (`judgeNeedsBank` / `ORTO_JEV_NEEDS_BANK=1`), task follow-up (`judgeTaskFollowup` / `ORTO_JEV_TASK_FOLLOWUP=1`), escalate/dispatch (`judgeEscalateDispatch` / `ORTO_JEV_ESCALATE_DISPATCH=1`), scout seedability (`judgeScoutSeedability` / `ORTO_JEV_SCOUT_SEEDABILITY=1`), bank routing (`judgeBankRoute` / `ORTO_JEV_BANK_ROUTE=1`, two or more banks only), or destination kind (`judgeDestinationKind` / `ORTO_JEV_DESTINATION_KIND=1`). Prefer Hindsight’s native typesafe reranker for server-side ranking when available.
+**Guidance:** enable seed first (and, if your harness calls `judgeMcpRetain`, that helper). Measure. Only then put Jev on recall packing (`packRecallContext({ rank: true })`), still-true verify (`judgeRecallVerified` / `ORTO_JEV_RECALL_VERIFY=1`), lookup routing (`judgeLookupRoute` / `ORTO_JEV_LOOKUP_ROUTE=1`), needs-bank (`judgeNeedsBank` / `ORTO_JEV_NEEDS_BANK=1`), task follow-up (`judgeTaskFollowup` / `ORTO_JEV_TASK_FOLLOWUP=1`), escalate/dispatch (`judgeEscalateDispatch` / `ORTO_JEV_ESCALATE_DISPATCH=1`), scout seedability (`judgeScoutSeedability` / `ORTO_JEV_SCOUT_SEEDABILITY=1`), bank routing (`judgeBankRoute` / `ORTO_JEV_BANK_ROUTE=1`, two or more banks only), or destination kind (`judgeDestinationKind` / `ORTO_JEV_DESTINATION_KIND=1`). Prefer Hindsight’s native typesafe reranker for server-side ranking when available.
 
 #### F. Golden-set eval (JEV-34)
 
@@ -428,7 +428,7 @@ A single bad MCP retain of a 2,000-token chat blob is “free” at write time a
 |---|---|---|
 | `seed --dry-run --judge jev` | See keep/skip + scores before any retain, one row per section | Shipped ([JEV-4](https://github.com/zanuka/orto/issues/30), [JEV-5](https://github.com/zanuka/orto/issues/36)). One file can mix retain and skip |
 | `seed --judge jev` | Skip high-confidence junk; review the rest | Yes |
-| MCP retain gate | Stop session fluff entering the bank | Yes (JEV-22) |
+| MCP retain helper (`judgeMcpRetain`, not called by Orto) | Advice for a harness that wants to keep session fluff out of the bank | Helper ships (JEV-22); no enforcement |
 | Golden-set eval | Know whether Jev beats heuristics; improve offline path | Yes (JEV-34) |
 | Kind / tags / contradiction / secrets | Cleaner bank, supersession instead of duplicate facts, secrets and personal data stay out | Shipped for kind ([JEV-6](https://github.com/zanuka/orto/issues/37)), contradiction ([JEV-7](https://github.com/zanuka/orto/issues/38)), the secret / personal-data check ([JEV-8](https://github.com/zanuka/orto/issues/39)), and citation support ([JEV-9](https://github.com/zanuka/orto/issues/40)) |
 | `audit --judge jev` + confirm | Structured prune plan; tombstones on apply | Audit plan shipped; apply later |
@@ -445,7 +445,7 @@ Foundation work (JEV-1–3) has **no TypeSafe cost**. It is documentation, a `Ju
 
 Ship and talk about Jev as:
 
-> An optional System One judge. Orto stays local-first. You add a TypeSafe key and `--judge jev` when you want typed keep/skip, prune annotation, and an MCP retain gate. Expect **cents per month** on normal seed + retain-guard usage at the September 2026 list price of **$0.042 per million input tokens**, output free. If the dry-run table is not better than heuristics, leave it off.
+> An optional System One judge. Orto stays local-first. You add a TypeSafe key and `--judge jev` when you want typed keep/skip, prune annotation, and an MCP retain helper (advice only). Expect **cents per month** on normal seed + retain-guard usage at the September 2026 list price of **$0.042 per million input tokens**, output free. If the dry-run table is not better than heuristics, leave it off.
 
 Success test (already in the issue pack): on Strumentario or Orto itself, `seed --dry-run --judge jev` keeps durable ADRs, drops changelog/TOC, and sends no secrets in the TypeSafe payload.
 
