@@ -1,5 +1,5 @@
 ---
-description: Core project rules for Orto: company brain config for AI agents
+description: Core project rules and Vision acceptance policy for Orto
 globs: ["**/*"]
 alwaysApply: true
 ---
@@ -8,10 +8,15 @@ alwaysApply: true
 
 You are working on **Orto**, an open-source CLI that turns durable project knowledge into Hindsight memory banks (and later other providers) so AI agents inherit shared context.
 
+Before implementing an issue, read the [Vision in STRATEGY.md](../../STRATEGY.md#vision) and check the proposed behavior against its “aligns” and “should be resisted” tests.
+When preparing the PR, check the actual diff against the same tests and explain any tension with the issue.
+
 ## Non-negotiable principles
 
-- Prefer **durable** knowledge over ephemeral content
-- Keep designs **local-first** and self-hostable
+- Prefer reviewed docs and decisions over session history; agents propose, people decide what enters the bank
+- Keep the default self-hostable, local, and judge-free, including bank routing; a TypeSafe key alone never enables Jev
+- Compose banks without merging their ownership, review, or prune responsibilities
+- Describe generated agent rules as guidance, not server-enforced permissions
 - Amplify existing engineering practices (ADRs, standards, architecture docs): do not replace them
 - CLI is the primary interface; keep it fast and predictable
 - Hindsight is the first-class target. Other providers must not compromise the Hindsight experience
@@ -35,13 +40,13 @@ Do not collapse these into a single opaque pipeline.
 
 - Prefer small, focused changes
 - Update `ROADMAP.md` status when a phase item is completed or significantly changed
-- When adding user-facing commands, support `--dry-run` where it makes sense
+- Provide `--dry-run` for commands that mutate state or use the network; a preview never retains, deletes, or writes the manifest
 - Errors must be actionable
 - Strong TypeScript typing; avoid `any`
 
 ## What to avoid
 
 - Inventing architecture or patterns that contradict project principles
-- Expanding into general multi-agent orchestration or product agent embedding unless explicitly asked
+- Making Orto decide which agent performs a task
 - Making cloud services the default path
 - Treating every file in a repo as seed-worthy knowledge

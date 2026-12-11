@@ -100,7 +100,7 @@ Bounded decisions where a typed answer plus confidence is enough:
 - Extraction aggressiveness from repo shape (shipped on `configure --judge jev`)
 - Mental-model catalog question proposals (shipped on `orto mental-model propose --judge jev`)
 - Consistent retain tags for Reflect filters (shipped on `seed --judge jev`)
-- MCP `retain` guardrail (helper shipped: `judgeMcpRetain`; agent rules emitted by `orto mcp`)
+- MCP `retain` advice for callers of `judgeMcpRetain` (not an access control on Hindsight)
 - Recall rerank / context packing (helper shipped: `judgeRecallRanked` / `packRecallContext`; default recall stays pass-through)
 - Recall still-true verification (helper shipped: `judgeRecallVerified`; default off via `ORTO_JEV_RECALL_VERIFY`)
 - Lookup routing (helper shipped: `judgeLookupRoute`; default off via `ORTO_JEV_LOOKUP_ROUTE`)
@@ -424,7 +424,8 @@ Default `configure` without `--judge jev` is unchanged.
 
 ## MCP retain guardrail
 
-`judgeMcpRetain` in `src/judge/mcp-retain.ts` gates mid-session Hindsight `retain` attempts ([JEV-22](https://github.com/zanuka/orto/issues/44)).
+`judgeMcpRetain` in `src/judge/mcp-retain.ts` returns a recommendation to the harness that calls it ([JEV-22](https://github.com/zanuka/orto/issues/44)).
+Orto does not run it between an MCP client and Hindsight.
 
 One call asks:
 
@@ -432,15 +433,15 @@ One call asks:
 - Noul `is_session_fluff` (chat, diffs, "I just tried X")
 - Choice `action`: `allow`, `deny`, or `suggest_seed_instead`
 
-Policy:
+Helper results, not server permissions:
 
 - Default deny on fluff or low confidence
 - Confident allow only when `action=allow` and durability is a confident yes
 - `suggest_seed_instead` denies MCP retain and tells the agent to use `orto seed` / `orto store`
 - When the judge is off (or Jev falls back), `heuristicDenyMcpRetain` still denies chat-shaped payloads and allows clear ADR-shaped markdown
 
-`orto mcp --write-agents` / `--write-cursor-rules` emit the same policy so agents do not treat MCP retain as a scratch pad.
-Orto does not host the Hindsight MCP server; harnesses and proxies call this helper before forwarding retain.
+For a durable decision, propose an edit to the source doc and seed or store the reviewed change.
+Generated agent instructions cannot prevent a direct write; configuring server-enforced read-only tools is tracked separately in [#151](https://github.com/zanuka/orto/issues/151).
 
 ---
 

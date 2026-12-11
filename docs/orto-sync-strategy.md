@@ -157,7 +157,8 @@ orto seed --dry-run   # plan: retain vs skip
 orto seed             # incremental live retain
 ```
 
-Unchanged sources (same content hash) are skipped. Use `--force` to re-retain all **current** candidates: still does not delete old memories.
+Unchanged sources normally skip retain.
+`--force` tells Orto to send current candidates even if the file hash matches; it does not guarantee that Hindsight re-extracts identical text.
 
 After a live seed, the Hindsight Control Plane may show a Consolidation operation while memories are processed:
 
@@ -176,7 +177,8 @@ If every source is retained again on a second run with no edits:
 
 - **Edit in place** → re-run `seed`; same ids → upsert
 - **Rename or delete a file** → re-run `seed` for the new path; **old memories remain** under old ids (`orto:docs/foo.md#…`)
-- Use `orto prune` for path-gone / section-gone / explicit cleanup (tombstones prevent unchanged re-retain). Optional `--judge jev` scores for "still on disk but no longer true" are planned in [Phase 7](../ROADMAP.md). Details: [CLI reference](./orto-cli-commands.md#orto-prune)
+- Use `orto prune --dry-run` to preview gone paths and sections. Confirmed deletes write tombstones to prevent unchanged re-retain.
+- For claims whose source still exists, `orto audit --judge jev` can write a review plan without changing the bank. Applying a plan is a separate `prune` operation; see the [CLI reference](./orto-cli-commands.md#orto-prune).
 
 ---
 
@@ -187,7 +189,7 @@ If every source is retained again on a second run with no edits:
 | Structured, queryable memories | First seed is slower (LLM extraction **per candidate**, not one bulk upload) |
 | Incremental re-seed | Manifest is per-machine unless you copy `.orto/local/` |
 | Conservative extraction | May miss edge content: intentional; expand docs or adjust extractors rather than “upload everything” |
-| Additive upserts | Stale memories after rename/delete need manual cleanup in Hindsight |
+| Additive upserts | Old document IDs remain after a rename or deletion until you prune them |
 | Section-level ids | Very large single files (non-ADR) are split by heading: ADRs stay whole-document |
 
 ---

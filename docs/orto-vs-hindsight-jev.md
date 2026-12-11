@@ -2,7 +2,7 @@
 
 **Audience:** developers evaluating Orto’s optional Jev judgment layer  
 **Related:** [why-orto.md](./why-orto.md), [jev-benefits-and-costs.md](./jev-benefits-and-costs.md), [JEV-0 epic](https://github.com/zanuka/orto/issues/58), Hindsight 0.10.1 release notes  
-**As of:** 25 October 2026
+**Comparison baseline:** Hindsight 0.10.1, 25 October 2026. For later Orto measurements, see the [Jev effectiveness results](./benchmarks/jev-effectiveness.md).
 
 Hindsight’s Jev support (0.10.1+) is a strong, opt-in *recall* reranker. Orto’s planned Jev layer is complementary and mostly upstream of that: it decides *what is worth putting in the bank* (and related gates), while Hindsight’s Jev ranks *what is already retrieved*.
 
@@ -23,7 +23,8 @@ Source posts: [What’s new in Hindsight 0.10.1](https://hindsight.vectorize.io/
 
 ## Orto’s planned Jev layer (Phase 7 / JEV issues)
 
-Jev is an **opt-in judge** (`--judge jev` or key) for bounded decisions. Orto owns scanning, side effects, and apply; Jev returns typed Choice/Score/Noul + confidence. Offline heuristics remain the default (zero TypeSafe calls).
+The CLI uses Jev only with `--judge jev` and a TypeSafe key. A key alone does not change the default heuristic path.
+Jev returns a typed answer and confidence; Orto decides whether to act on it.
 
 **Already closed (JEV-1 through JEV-10)**: product rules, judge interface and offline fallback, state sanitization, relevance gate before retain, section-level keep/skip, knowledge kind, the contradiction check, the secret / personal-data check, citation support, and store allowlist proposals.
 
@@ -46,10 +47,10 @@ Jev is an **opt-in judge** (`--judge jev` or key) for bounded decisions. Orto ow
 | **Recall ranking** | Strong listwise Jev reranker (opt-in). Better order + optional prune. | Prefer Hindsight’s built-in when available. Orto `packRecallContext` (`rank: true`) adds confidence-gated drops + char budget after recall ([JEV-23](https://github.com/zanuka/orto/issues/25)). `judgeRecallVerified` marks stale recalls when the source contradicts them ([JEV-24](https://github.com/zanuka/orto/issues/45)). `judgeLookupRoute` chooses mental_model / reflect / recall ([JEV-25](https://github.com/zanuka/orto/issues/26)). | Hindsight ranks what is stored. Orto packs/gates how harnesses stuff context, when a claim is stale, and which lookup tool to call. |
 | **Bank hygiene / prune** | Manual or your own scripts. | Existing `prune` (path/section-gone + tombstones). `orto audit --judge jev` plans keep/refresh/supersede/archive/delete-candidate without mutating the bank; apply is separate. | Structured, confidence-gated cleanup instead of ad-hoc Hindsight cleanup. |
 | **Incremental / provenance** | You manage re-ingest. | Hash-gated incremental seed; source path + commit are first-class. | Agents inherit stable, attributable institutional knowledge. |
-| **Agent / MCP surface** | You wire MCP. Agents can retain freely. | Emits ready MCP configs. Planned Jev gates on unsafe retains and routing (reflect/recall/mental-model). | Safer company-brain usage; less session junk in the shared bank. |
+| **Agent / MCP surface** | Hindsight serves the MCP tools. | Orto emits configs and asks agents to propose a source doc change instead of retaining session notes. | Harnesses can share the same reviewed sources; generated text is not an access control. |
 | **Harness / multi-agent** | Out of scope. | `judgeNeedsBank` skips bank load on pure-code tasks. `judgeTaskFollowup` routes retain vs PR vs both after a task. `judgeEscalateDispatch` chooses escalate vs dispatch from a charter list. `judgeScoutSeedability` gates scout reports before seed. `judgeBankRoute` keeps a section out of the wrong company-brain bank when two or more banks are configured. Further Firstmate-specific routing still planned (which registered project). | Any workflow can avoid thrashing the bank on code-only work, queue store/seed only when durable knowledge changed, escalate real decisions, and keep scout scratch pads out of the bank. |
 | **Default / privacy** | Local MiniLM free and private. Jev reranker is hosted. | Fully local-first by default. Jev is strictly opt-in. | Same local default; extra judgment only when you want it. |
-| **Cost model** | Reranker: input tokens only, listwise is cheap. | Judge calls on sections / candidates (typically ≪ $0.0001 each). Recurring only on changes or MCP attempts. | Cheap second opinion on the expensive step (retain) and on prune. |
+| **Cost model** | The hosted reranker bills for input tokens. | Cost depends on the questions sent when a caller opts in. Direct MCP requests do not pass through Orto's judge. | A team can measure the extra cost against its heuristic baseline. |
 | **Overlap / complementarity** | Excellent at ranking what is already stored. | Decides what is worth storing, annotates what should leave, and adds operational gates. | Complementary. Orto’s pre-retain and hygiene value remains even when you turn on Hindsight’s Jev reranker. |
 
 ---
@@ -58,14 +59,5 @@ Jev is an **opt-in judge** (`--judge jev` or key) for bounded decisions. Orto ow
 
 Hindsight’s Jev reranker makes *recall* better. It does not solve the upstream problem Orto targets: **bank quality is mostly determined by what you retain**.
 
-The highest-leverage remaining Orto work is therefore:
-
-1. Prune annotation (so the bank stays clean).
-2. Prefer Hindsight’s native Jev reranker for server-side listwise ranking; use Orto `packRecallContext` when the harness already holds passages and needs confidence-gated drops. Still-true verification ships as `judgeRecallVerified` (JEV-24, default off). Lookup routing ships as `judgeLookupRoute` (JEV-25, default off).
-3. Harness gates Hindsight’s reranker never touches (needs-bank, task follow-up, escalate/dispatch, scout seedability, MCP retain). MCP retain blocking already ships (JEV-22); needs-bank ships as `judgeNeedsBank` (JEV-26); task follow-up ships as `judgeTaskFollowup` (JEV-28); escalate vs dispatch ships as `judgeEscalateDispatch` (JEV-29); scout seedability ships as `judgeScoutSeedability` (JEV-30).
-
-That positioning keeps Orto relevant: developers get a curated, provenance-aware company brain whose contents are worth ranking, rather than just a better sort of whatever happened to land in retain.
-
----
-
-*Saved from conversation analysis of Hindsight 0.10.1 Jev reranker vs Orto Phase 7 JEV issues. Copy into the Orto repo `docs/` if it lands.*
+Use the [measured results](./benchmarks/jev-effectiveness.md) to decide whether to pay for a second opinion.
+Jev alone at the default confidence threshold failed the durable-section recall test; the heuristic is the recommended retain path.
