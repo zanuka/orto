@@ -216,7 +216,9 @@ describe("runMcp --write-agents", () => {
     const preview = result.writes[0]?.preview ?? "";
     expect(preview).toContain("Do not use MCP `retain` for chat");
     expect(preview).toContain("orto seed");
-    expect(preview).toContain("MCP retain is gated");
+    expect(preview).toContain("Orto does not intercept MCP `retain`");
+    expect(preview).toContain("orto store` proposal");
+    expect(preview).not.toMatch(/gated|enforced/i);
     await expect(readFile(join(root, "AGENTS.md"), "utf8")).rejects.toThrow();
   });
 });

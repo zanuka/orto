@@ -100,7 +100,7 @@ Bounded decisions where a typed answer plus confidence is enough:
 - Extraction aggressiveness from repo shape (shipped on `configure --judge jev`)
 - Mental-model catalog question proposals (shipped on `orto mental-model propose --judge jev`)
 - Consistent retain tags for Reflect filters (shipped on `seed --judge jev`)
-- MCP `retain` advice for callers of `judgeMcpRetain` (not an access control on Hindsight)
+- MCP `retain` advice for callers of `judgeMcpRetain` (an available helper; not an access control on Hindsight)
 - Recall rerank / context packing (helper shipped: `judgeRecallRanked` / `packRecallContext`; default recall stays pass-through)
 - Recall still-true verification (helper shipped: `judgeRecallVerified`; default off via `ORTO_JEV_RECALL_VERIFY`)
 - Lookup routing (helper shipped: `judgeLookupRoute`; default off via `ORTO_JEV_LOOKUP_ROUTE`)
@@ -422,10 +422,10 @@ Default `configure` without `--judge jev` is unchanged.
 
 ---
 
-## MCP retain guardrail
+## MCP retain helper
 
 `judgeMcpRetain` in `src/judge/mcp-retain.ts` returns a recommendation to the harness that calls it ([JEV-22](https://github.com/zanuka/orto/issues/44)).
-Orto does not run it between an MCP client and Hindsight.
+Nothing in Orto calls it yet, and Orto does not run it between an MCP client and Hindsight. MCP retain is not gated.
 
 One call asks:
 
