@@ -67,7 +67,7 @@ Written by `orto init`. Portable project identity for this repo.
 | `root` | Project root relative to config (usually `"."`). |
 | `deploymentProfile` | Optional share profile hint: `local` (default), `lan`, `vpn`, `public`, `hindsight-cloud`. |
 | `audience` | Optional bank audience override used by the audience guard (`private` … `public`). |
-| `sharedBanks` | Optional list of shared banks this project reads (`bankId`, optional `audience`, `description`). |
+| `sharedBanks` | Optional list of shared banks this project reads (`bankId`, optional `audience`, `description`). `orto mcp` emits one `hindsight-<bankId>` entry per bank and marks them read-only in agent rules. |
 | `multiRepoBank` | When `true`, this project writes into a bank that more than one repository may write. Document ids become `orto:<repoKey>:<path>#<section>`. Default is single-repo ids (`orto:<path>#<section>`). |
 | `repoKey` | Stable slug for this repository when `multiRepoBank` is true. Set explicitly in config; Orto never derives it from the directory name. |
 | `docker.containerName` / `volumeName` | Which **local Docker server** hosts banks: not 1:1 with `bankId`. Skip under Cloud. |
@@ -100,6 +100,21 @@ Written by `orto share`. Commit this file. It names how teammates reach the bank
 `audience` is the bank's reader width for the free-path audience guard.
 Override with `orto share --audience <level>` or `config.audience`.
 Optional `sharedBanks[]` entries may also declare an `audience` for banks this project reads.
+Example:
+
+```json
+{
+  "sharedBanks": [
+    {
+      "bankId": "engineering-handbook",
+      "description": "Org-wide engineering standards and ADRs."
+    }
+  ]
+}
+```
+
+`orto mcp` (and `--dry-run`) lists the project bank plus each shared bank.
+Shared banks are never a seed/store target from this repository.
 
 Never put API keys in `share.json`.
 Use env vars.

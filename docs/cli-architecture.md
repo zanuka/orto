@@ -402,7 +402,7 @@ Defaults: container `hindsight`, API `8888`, UI `9999`, volume `hindsight-data`.
 
 ## Agent integration (MCP)
 
-`src/integration/` emits single-bank MCP URLs: `{baseUrl}/mcp/{bankId}/`.
+`src/integration/` emits bank-scoped MCP URLs: `{baseUrl}/mcp/{bankId}/` for the project bank and each `sharedBanks` entry (shared banks are recall/reflect only from the consuming project).
 
 | Command | Behavior |
 |---------|----------|

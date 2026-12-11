@@ -1,10 +1,15 @@
+import type { SharedBankConfig } from "../config/schema.js";
 import { buildBankRoutePolicyNotes } from "./bank-route-policy.js";
 import { buildDestinationKindPolicyNotes } from "./destination-kind-policy.js";
 import { buildEscalateDispatchPolicyNotes } from "./escalate-dispatch-policy.js";
 import { buildNeedsBankPolicyNotes } from "./needs-bank-policy.js";
 import { buildScoutSeedabilityPolicyNotes } from "./scout-seedability-policy.js";
 import { buildTaskFollowupPolicyNotes } from "./task-followup-policy.js";
-import { buildSingleBankMcpUrl, defaultMcpServerName } from "./mcp-url.js";
+import {
+  listWiredBanks,
+  sharedBankNotes,
+  type WiredBank,
+} from "./wired-banks.js";
 
 export type McpHarness =
   | "cursor"
@@ -33,6 +38,7 @@ export interface McpSnippetInput {
   projectName: string;
   serverName?: string;
   mcpUrl?: string;
+  sharedBanks?: readonly SharedBankConfig[];
   includeAuth?: boolean;
   apiKeyEnvVar?: string;
   apiKeyLiteral?: string;
@@ -73,11 +79,26 @@ function isMcpHarness(value: string): value is McpHarness {
 }
 
 export function generateMcpSnippets(input: McpSnippetInput): McpSnippet[] {
-  const mcpUrl =
-    input.mcpUrl ?? buildSingleBankMcpUrl(input.baseUrl, input.bankId);
-  const serverName = input.serverName ?? defaultMcpServerName(input.bankId);
+  const banks = listWiredBanks({
+    bankId: input.bankId,
+    baseUrl: input.baseUrl,
+    projectName: input.projectName,
+    ...(input.serverName !== undefined
+      ? { projectServerName: input.serverName }
+      : {}),
+    ...(input.mcpUrl !== undefined ? { projectMcpUrl: input.mcpUrl } : {}),
+    ...(input.sharedBanks !== undefined
+      ? { sharedBanks: input.sharedBanks }
+      : {}),
+  });
+  const project = banks[0]!;
   const headers = buildHeaders(input);
   const cursorHeaders = buildCursorHeaders(input);
+  const sharedNotes = sharedBankNotes(banks);
+  const bankScopeNote =
+    banks.length > 1
+      ? "Bank-scoped URLs pin tools per bank (project bank + shared read-only banks)."
+      : "Single-bank URL pins tools to this project's bank.";
 
   return [
     {
@@ -87,12 +108,7 @@ export function generateMcpSnippets(input: McpSnippetInput): McpSnippet[] {
       format: "json",
       body: JSON.stringify(
         {
-          mcpServers: {
-            [serverName]: {
-              url: mcpUrl,
-              ...(cursorHeaders ? { headers: cursorHeaders } : {}),
-            },
-          },
+          mcpServers: buildJsonServers(banks, cursorHeaders),
         },
         null,
         2,
@@ -102,6 +118,8 @@ export function generateMcpSnippets(input: McpSnippetInput): McpSnippet[] {
         "Reload MCP servers in Cursor Settings after writing.",
         "API keys must be in the Cursor process environment (login shell / desktop env), not only an integrated terminal.",
         "Accepted env vars: ORTO_HINDSIGHT_API_KEY or HINDSIGHT_API_KEY.",
+        bankScopeNote,
+        ...sharedNotes,
         ...buildNeedsBankPolicyNotes(),
         ...buildTaskFollowupPolicyNotes(),
         ...buildEscalateDispatchPolicyNotes(),
@@ -115,10 +133,13 @@ export function generateMcpSnippets(input: McpSnippetInput): McpSnippet[] {
       title: "Claude Code",
       targetPath: "(claude mcp add)",
       format: "shell",
-      body: buildClaudeCodeCommand(serverName, mcpUrl, headers),
+      body: banks
+        .map((bank) => buildClaudeCodeCommand(bank.serverName, bank.mcpUrl, headers))
+        .join("\n"),
       notes: [
         "Runs `claude mcp add` for the current project/user scope.",
-        "Single-bank URL pins tools to this project's bank.",
+        bankScopeNote,
+        ...sharedNotes,
         ...buildNeedsBankPolicyNotes(),
         ...buildTaskFollowupPolicyNotes(),
         ...buildEscalateDispatchPolicyNotes(),
@@ -134,17 +155,15 @@ export function generateMcpSnippets(input: McpSnippetInput): McpSnippet[] {
       format: "json",
       body: JSON.stringify(
         {
-          mcpServers: {
-            [serverName]: {
-              url: mcpUrl,
-              ...(headers ? { headers } : {}),
-            },
-          },
+          mcpServers: buildJsonServers(banks, headers),
         },
         null,
         2,
       ),
-      notes: ["Merge into ~/.claude_desktop_config.json under mcpServers."],
+      notes: [
+        "Merge into ~/.claude_desktop_config.json under mcpServers.",
+        ...sharedNotes,
+      ],
     },
     {
       harness: "roo",
@@ -153,13 +172,7 @@ export function generateMcpSnippets(input: McpSnippetInput): McpSnippet[] {
       format: "json",
       body: JSON.stringify(
         {
-          mcpServers: {
-            [serverName]: {
-              type: "streamable-http",
-              url: mcpUrl,
-              ...(headers ? { headers } : {}),
-            },
-          },
+          mcpServers: buildJsonServers(banks, headers, "streamable-http"),
         },
         null,
         2,
@@ -167,6 +180,7 @@ export function generateMcpSnippets(input: McpSnippetInput): McpSnippet[] {
       notes: [
         "Project file: .roo/mcp.json (or Edit Project MCP in Roo).",
         'Roo requires type: "streamable-http" for remote HTTP MCP.',
+        ...sharedNotes,
       ],
     },
     {
@@ -174,10 +188,12 @@ export function generateMcpSnippets(input: McpSnippetInput): McpSnippet[] {
       title: "Codex CLI",
       targetPath: ".codex/config.toml",
       format: "toml",
-      body: buildCodexToml(serverName, mcpUrl, input),
+      body: banks.map((bank) => buildCodexToml(bank.serverName, bank.mcpUrl, input)).join("\n"),
       notes: [
         "Append to ~/.codex/config.toml or project .codex/config.toml.",
         "Codex uses mcp_servers (underscore) and bearer_token_env_var for auth.",
+        bankScopeNote,
+        ...sharedNotes,
         ...buildNeedsBankPolicyNotes(),
         ...buildTaskFollowupPolicyNotes(),
         ...buildEscalateDispatchPolicyNotes(),
@@ -191,10 +207,13 @@ export function generateMcpSnippets(input: McpSnippetInput): McpSnippet[] {
       title: "Pi",
       targetPath: "(pi mcp add -l)",
       format: "shell",
-      body: buildPiCommand(serverName, mcpUrl, input),
+      body: banks
+        .map((bank) => buildPiCommand(bank.serverName, bank.mcpUrl, input))
+        .join("\n"),
       notes: [
         "Runs `pi mcp add -l` for project-local MCP config (see https://pi.dev/docs/latest/mcp).",
-        "Single-bank URL pins tools to this project's bank.",
+        bankScopeNote,
+        ...sharedNotes,
         ...buildNeedsBankPolicyNotes(),
         ...buildTaskFollowupPolicyNotes(),
         ...buildEscalateDispatchPolicyNotes(),
@@ -210,18 +229,14 @@ export function generateMcpSnippets(input: McpSnippetInput): McpSnippet[] {
       format: "json",
       body: JSON.stringify(
         {
-          mcpServers: {
-            [serverName]: {
-              url: mcpUrl,
-              ...(headers ? { headers } : {}),
-            },
-          },
+          mcpServers: buildJsonServers(banks, headers),
         },
         null,
         2,
       ),
       notes: [
         "Workspace: .kiro/settings/mcp.json or ~/.kiro/settings/mcp.json.",
+        ...sharedNotes,
         ...buildNeedsBankPolicyNotes(),
         ...buildTaskFollowupPolicyNotes(),
         ...buildEscalateDispatchPolicyNotes(),
@@ -235,12 +250,14 @@ export function generateMcpSnippets(input: McpSnippetInput): McpSnippet[] {
       title: "Firstmate",
       targetPath: "(claude mcp add, run from the Firstmate home)",
       format: "shell",
-      body: buildFirstmateCommand(serverName, mcpUrl, headers),
+      body: buildFirstmateCommand(banks, headers),
       notes: [
         "Optional multi-agent captain workflow. Print-only: run this from the Firstmate home, not from this product repo.",
         "Captain-only: do not wire scouts or ships to this MCP server.",
         "Do not write MCP config into this product repo.",
         "Register this git project in Firstmate separately (this snippet only wires the MCP server).",
+        `Seed and store stay on the project bank (${project.bankId}); shared banks are recall/reflect only.`,
+        ...sharedNotes,
         ...buildNeedsBankPolicyNotes(),
         ...buildTaskFollowupPolicyNotes(),
         ...buildEscalateDispatchPolicyNotes(),
@@ -250,6 +267,22 @@ export function generateMcpSnippets(input: McpSnippetInput): McpSnippet[] {
       ],
     },
   ];
+}
+
+function buildJsonServers(
+  banks: readonly WiredBank[],
+  headers: Record<string, string> | undefined,
+  type?: string,
+): Record<string, Record<string, unknown>> {
+  const servers: Record<string, Record<string, unknown>> = {};
+  for (const bank of banks) {
+    servers[bank.serverName] = {
+      ...(type !== undefined ? { type } : {}),
+      url: bank.mcpUrl,
+      ...(headers ? { headers } : {}),
+    };
+  }
+  return servers;
 }
 
 function buildHeaders(
@@ -303,25 +336,14 @@ function buildClaudeCodeCommand(
 }
 
 function buildFirstmateCommand(
-  serverName: string,
-  mcpUrl: string,
+  banks: readonly WiredBank[],
   headers: Record<string, string> | undefined,
 ): string {
-  const claudeParts = [
-    "claude",
-    "mcp",
-    "add",
-    "--transport",
-    "http",
-    serverName,
-    mcpUrl,
-  ];
-  if (headers) {
-    for (const [key, value] of Object.entries(headers)) {
-      claudeParts.push("--header", `"${key}: ${value}"`);
-    }
+  const lines = ["cd \"$FIRSTMATE_HOME\""];
+  for (const bank of banks) {
+    lines.push(buildClaudeCodeCommand(bank.serverName, bank.mcpUrl, headers));
   }
-  return ["cd \"$FIRSTMATE_HOME\"", claudeParts.join(" ")].join("\n");
+  return lines.join("\n");
 }
 
 function buildPiCommand(

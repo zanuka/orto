@@ -192,6 +192,59 @@ describe("generateMcpSnippets", () => {
     const filtered = filterSnippets(all, ["cursor", "codex"]);
     expect(filtered.map((s) => s.harness)).toEqual(["cursor", "codex"]);
   });
+
+  it("emits project bank plus shared bank entries across harnesses", () => {
+    const sharedInput = {
+      ...input,
+      sharedBanks: [
+        {
+          bankId: "engineering-handbook",
+          description: "Org-wide engineering standards and ADRs.",
+        },
+      ],
+    };
+    const snippets = generateMcpSnippets(sharedInput);
+    const cursor = snippets.find((s) => s.harness === "cursor")!;
+    const parsed = JSON.parse(cursor.body) as {
+      mcpServers: Record<string, { url: string }>;
+    };
+    expect(Object.keys(parsed.mcpServers).sort()).toEqual([
+      "hindsight-engineering-handbook",
+      "hindsight-orto",
+    ]);
+    expect(parsed.mcpServers["hindsight-engineering-handbook"]?.url).toBe(
+      "http://localhost:8888/mcp/engineering-handbook/",
+    );
+    expect(cursor.notes.join("\n")).toMatch(/read-only/);
+    expect(cursor.notes.join("\n")).toMatch(/never MCP-retain/);
+
+    const claude = snippets.find((s) => s.harness === "claude-code")!;
+    expect(claude.body).toContain("hindsight-orto");
+    expect(claude.body).toContain("hindsight-engineering-handbook");
+    expect(claude.body.split("\n").length).toBeGreaterThanOrEqual(2);
+
+    const codex = snippets.find((s) => s.harness === "codex")!;
+    expect(codex.body).toContain("[mcp_servers.hindsight-orto]");
+    expect(codex.body).toContain(
+      "[mcp_servers.hindsight-engineering-handbook]",
+    );
+
+    const pi = snippets.find((s) => s.harness === "pi")!;
+    expect(pi.body).toContain("hindsight-engineering-handbook");
+
+    const firstmate = snippets.find((s) => s.harness === "firstmate")!;
+    expect(firstmate.body).toContain("hindsight-engineering-handbook");
+    expect(firstmate.notes.join("\n")).toMatch(/recall\/reflect only/);
+  });
+
+  it("keeps single-bank snippet shape when no shared banks are configured", () => {
+    const withEmpty = generateMcpSnippets({
+      ...input,
+      sharedBanks: [],
+    });
+    const without = generateMcpSnippets(input);
+    expect(withEmpty.map((s) => s.body)).toEqual(without.map((s) => s.body));
+  });
 });
 
 describe("parseHarnessList", () => {
@@ -275,6 +328,40 @@ describe("agent rules", () => {
     expect(section).toContain("harness-agnostic");
     expect(section).toContain("Claude Code");
     expect(section).toContain("Pi");
+  });
+
+  it("describes shared banks as read-only and does not suggest retaining into them", () => {
+    const section = upsertAgentsBankSection("", {
+      projectName: "Orto",
+      bankId: "orto",
+      baseUrl: "http://localhost:8888",
+      sharedBanks: [
+        {
+          bankId: "engineering-handbook",
+          description: "Org-wide engineering standards and ADRs.",
+        },
+      ],
+    });
+    expect(section).toContain("Shared banks (read-only)");
+    expect(section).toContain("engineering-handbook");
+    expect(section).toContain("Org-wide engineering standards and ADRs.");
+    expect(section).toMatch(/Never MCP-retain/);
+    expect(section).toContain("this project's bank `orto`");
+
+    const rule = buildCursorBankRule({
+      projectName: "Orto",
+      bankId: "orto",
+      baseUrl: "http://localhost:8888",
+      sharedBanks: [
+        {
+          bankId: "engineering-handbook",
+          description: "Org-wide engineering standards and ADRs.",
+        },
+      ],
+    });
+    expect(rule).toContain("Shared banks (read-only)");
+    expect(rule).toContain("Do not retain, seed, or store into these banks");
+    expect(rule).toContain("`orto` only");
   });
 });
 

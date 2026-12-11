@@ -543,10 +543,12 @@ Full design and config shape: [external sources](./external-sources.md).
 
 ## `orto mcp`
 
-Emit MCP and agent wiring for the project bank.
+Emit MCP and agent wiring for the project bank (and any `sharedBanks` it reads).
 By default prints snippets.
 It does not detect your IDE: use write flags for the files you want.
 Default MCP server name is bank-scoped (`hindsight-<bankId>`) so multi-root workspaces can attach multiple banks.
+When `config.sharedBanks` is set, emission adds one `hindsight-<bankId>` entry per shared bank beside the project bank.
+Shared banks are read-only from this project: rules say recall/reflect only and never suggest `seed` / `store` / MCP-retain into them.
 Emission follows the active deployment profile from `orto share` / `config.deploymentProfile`.
 
 | Flag | Description |
@@ -555,18 +557,19 @@ Emission follows the active deployment profile from `orto share` / `config.deplo
 | `--write` | Write/merge project `.cursor/mcp.json` |
 | `--write-roo` | Write/merge project `.roo/mcp.json` |
 | `--write-kiro` | Write/merge project `.kiro/settings/mcp.json` |
-| `--write-agents` | Upsert an `AGENTS.md` section telling agents to prefer the project bank |
+| `--write-agents` | Upsert an `AGENTS.md` section telling agents to prefer the project bank (and list shared banks as read-only) |
 | `--write-cursor-rules` | Write `.cursor/rules/hindsight-bank.mdc` (`alwaysApply: true`) |
 | `--write-firstmate` | Install the `project-bank` skill under `$FM_HOME/.agents/skills/project-bank/` and record this project's `bankId` + `hindsightBaseUrl` in `$FM_HOME/.orto/projects.json` (fallback `~/.orto/projects.json`); prints install steps instead of writing when `$FM_HOME` is unset |
-| `--dry-run` | Preview writes without touching the filesystem (requires at least one `--write*` flag) |
+| `--dry-run` | Preview bank inventory and snippets without writing; with `--write*` also preview file merges |
 | `--force` | Overwrite an existing bank-scoped MCP entry, Cursor rule file, or `project-bank` skill |
 | `--hindsight-url <url>` | Override Hindsight base URL for the MCP endpoint |
-| `--server-name <name>` | Override MCP server name (default: `hindsight-<bankId>`) |
-| `--check` | Probe the MCP endpoint with resolved auth (never prints secrets) |
+| `--server-name <name>` | Override the project bank MCP server name (default: `hindsight-<bankId>`; shared banks keep their defaults) |
+| `--check` | Probe the project MCP endpoint with resolved auth (never prints secrets) |
 | `--include-auth` | Add `Authorization` headers; written files use env placeholders |
 | `--api-key <key>` | Include this key literally in printed snippets only; file writes still use env placeholders |
 
-Single-bank MCP URL shape: `{base}/mcp/<bankId>/` (Cloud: `https://api.hindsight.vectorize.io/mcp/<bankId>/`).
+Bank-scoped MCP URL shape: `{base}/mcp/<bankId>/` (Cloud: `https://api.hindsight.vectorize.io/mcp/<bankId>/`).
+One URL and server name per wired bank.
 
 Cursor must see `ORTO_HINDSIGHT_API_KEY` / `HINDSIGHT_API_KEY` in the **Cursor process** environment (login shell / desktop env), not only an integrated terminal.
 On macOS, a key set only in `.zshrc` may be missing from Dock/Spotlight-launched apps; `launchctl setenv ORTO_HINDSIGHT_API_KEY "$ORTO_HINDSIGHT_API_KEY"` then a full app restart fixes that ([#162](https://github.com/zanuka/orto/issues/162)).
