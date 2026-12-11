@@ -109,6 +109,8 @@ describe("nextManifest", () => {
       audienceReviewPaths: [],
       skippedAudienceNarrower: 0,
       audienceNarrowerPaths: [],
+      routedAwayFacts: [],
+      skippedRoutedAway: 0,
     };
 
     const manifest = nextManifest(previous, "bank", prepared, new Set(), {
@@ -174,6 +176,8 @@ describe("nextManifest", () => {
       audienceReviewPaths: [],
       skippedAudienceNarrower: 0,
       audienceNarrowerPaths: [],
+      routedAwayFacts: [],
+      skippedRoutedAway: 0,
     };
     const budgetFactIds = new Set([
       "orto:docs/adr/0001.md#decision",

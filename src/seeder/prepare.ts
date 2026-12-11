@@ -24,6 +24,10 @@ import {
   loadSeedManifest,
   type SeedManifest,
 } from "./manifest.js";
+import {
+  resolveBankRouteMap,
+  type BankRouteRule,
+} from "./bank-route-map.js";
 import { filterTombstonedFacts, loadTombstones } from "./tombstones.js";
 
 export interface PreparedSeed {
@@ -32,6 +36,7 @@ export interface PreparedSeed {
   commit?: string;
   sources: PreparedSource[];
   factsToRetain: CandidateFact[];
+  routedAwayFacts: CandidateFact[];
   skippedUnchanged: number;
   skippedEmpty: number;
   skippedTombstoned: number;
@@ -42,6 +47,7 @@ export interface PreparedSeed {
   audienceReviewPaths: string[];
   skippedAudienceNarrower: number;
   audienceNarrowerPaths: string[];
+  skippedRoutedAway: number;
 }
 
 export interface PreparedSource extends ExtractedSource {
@@ -63,6 +69,7 @@ export async function prepareSeed(input: {
   allowNarrowerAudience?: boolean;
   repoVisibility?: RepoVisibility;
   repoKey?: string;
+  bankRoutes?: readonly BankRouteRule[];
 }): Promise<PreparedSeed> {
   const commit = await resolveGitCommit(input.projectRoot);
   const allSources = await findDurableSources(input.projectRoot, input.scanner);
@@ -78,12 +85,14 @@ export async function prepareSeed(input: {
   const force = input.force ?? false;
   const bankAudience = input.bankAudience ?? "private";
   const allowNarrowerAudience = input.allowNarrowerAudience ?? false;
+  const bankRoutes = input.bankRoutes ?? [];
   const extractOptions = {
     ...(commit !== undefined ? { commit } : {}),
     ...(input.repoKey !== undefined ? { repoKey: input.repoKey } : {}),
   };
   const prepared: PreparedSource[] = [];
   const factsToRetain: CandidateFact[] = [];
+  const routedAwayFacts: CandidateFact[] = [];
   const secretSkipPaths = new Set<string>();
   const audienceReviewPaths = new Set<string>();
   const audienceNarrowerPaths = new Set<string>();
@@ -94,6 +103,7 @@ export async function prepareSeed(input: {
   let skippedSecrets = 0;
   let skippedAudienceReview = 0;
   let skippedAudienceNarrower = 0;
+  let skippedRoutedAway = 0;
 
   let holdRepoLocalForReview = false;
   if (
@@ -200,13 +210,20 @@ export async function prepareSeed(input: {
         prepared.push({ ...extracted, unchanged: true });
         continue;
       }
+      const routedPending = partitionByBankRoute({
+        facts: keptPending,
+        defaultBankId: input.bankId,
+        rules: bankRoutes,
+      });
+      skippedRoutedAway += routedPending.away.length;
+      routedAwayFacts.push(...routedPending.away);
       prepared.push({
         ...extracted,
-        facts: keptPending,
+        facts: [...routedPending.current, ...routedPending.away],
         heuristicSkips: [],
         unchanged: false,
       });
-      factsToRetain.push(...keptPending);
+      factsToRetain.push(...routedPending.current);
       continue;
     }
 
@@ -221,13 +238,28 @@ export async function prepareSeed(input: {
       continue;
     }
 
+    const routed = partitionByBankRoute({
+      facts: kept,
+      defaultBankId: input.bankId,
+      rules: bankRoutes,
+    });
+    const routedHeuristics = partitionByBankRoute({
+      facts: heuristicSkips,
+      defaultBankId: input.bankId,
+      rules: bankRoutes,
+    });
+    skippedRoutedAway += routed.away.length;
+    routedAwayFacts.push(...routed.away);
     prepared.push({
       ...extracted,
-      facts: kept,
-      heuristicSkips,
+      facts: [...routed.current, ...routed.away],
+      heuristicSkips: [
+        ...routedHeuristics.current,
+        ...routedHeuristics.away,
+      ],
       unchanged: false,
     });
-    factsToRetain.push(...kept);
+    factsToRetain.push(...routed.current);
   }
 
   const result: PreparedSeed = {
@@ -235,6 +267,7 @@ export async function prepareSeed(input: {
     bankId: input.bankId,
     sources: prepared,
     factsToRetain,
+    routedAwayFacts,
     skippedUnchanged,
     skippedEmpty,
     skippedTombstoned,
@@ -245,11 +278,50 @@ export async function prepareSeed(input: {
     audienceReviewPaths: [...audienceReviewPaths].sort(),
     skippedAudienceNarrower,
     audienceNarrowerPaths: [...audienceNarrowerPaths].sort(),
+    skippedRoutedAway,
   };
   if (commit !== undefined) {
     result.commit = commit;
   }
   return result;
+}
+
+function stampBankRoute(
+  fact: CandidateFact,
+  defaultBankId: string,
+  rules: readonly BankRouteRule[],
+): CandidateFact {
+  if (rules.length === 0) {
+    return fact;
+  }
+  const route = resolveBankRouteMap({
+    relativePath: fact.provenance.sourcePath,
+    heading: fact.title,
+    defaultBankId,
+    rules,
+  });
+  return { ...fact, route };
+}
+
+function partitionByBankRoute(input: {
+  facts: readonly CandidateFact[];
+  defaultBankId: string;
+  rules: readonly BankRouteRule[];
+}): { current: CandidateFact[]; away: CandidateFact[] } {
+  if (input.rules.length === 0) {
+    return { current: [...input.facts], away: [] };
+  }
+  const current: CandidateFact[] = [];
+  const away: CandidateFact[] = [];
+  for (const fact of input.facts) {
+    const stamped = stampBankRoute(fact, input.defaultBankId, input.rules);
+    if (stamped.route?.bankId === input.defaultBankId) {
+      current.push(stamped);
+    } else {
+      away.push(stamped);
+    }
+  }
+  return { current, away };
 }
 
 function joinObservationIds(

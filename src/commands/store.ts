@@ -42,6 +42,7 @@ import {
   saveSeedManifest,
   type SeedManifest,
 } from "../seeder/manifest.js";
+import { normalizeBankRouteRules } from "../seeder/bank-route-map.js";
 import { nextManifest, prepareSeed, toRetainItems } from "../seeder/prepare.js";
 import { clearTombstonesForIds } from "../seeder/tombstones.js";
 import { retainDecisions, retainExitFailed, retainPreparedItems } from "./seed.js";
@@ -634,6 +635,9 @@ export async function runStore(options: StoreOptions = {}): Promise<StoreResult>
     allowNarrowerAudience: options.allowNarrowerAudience ?? false,
     repoVisibility,
     ...(repoKey !== undefined ? { repoKey } : {}),
+    ...(config.bankRoutes !== undefined
+      ? { bankRoutes: normalizeBankRouteRules(config.bankRoutes) }
+      : {}),
     ...(config.scanner !== undefined ? { scanner: config.scanner } : {}),
   });
   for (const path of prepared.secretSkipPaths) {

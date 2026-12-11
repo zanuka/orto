@@ -482,6 +482,8 @@ describe("judgeSeedRelevance", () => {
       audienceReviewPaths: [],
       skippedAudienceNarrower: 0,
       audienceNarrowerPaths: [],
+      routedAwayFacts: [],
+      skippedRoutedAway: 0,
     };
     const applied = applyRelevanceRows(prepared, rows);
     expect(rows.map((row) => [row.fact.id, row.action, row.heuristicVsJev])).toEqual([
@@ -544,6 +546,8 @@ describe("judgeSeedRelevance", () => {
       audienceReviewPaths: [],
       skippedAudienceNarrower: 0,
       audienceNarrowerPaths: [],
+      routedAwayFacts: [],
+      skippedRoutedAway: 0,
     };
     const applied = applyRelevanceRows(prepared, rows);
     expect(rows[0]?.action).toBe("retain");
@@ -690,6 +694,8 @@ describe("knowledge kind on the relevance call", () => {
       audienceReviewPaths: [],
       skippedAudienceNarrower: 0,
       audienceNarrowerPaths: [],
+      routedAwayFacts: [],
+      skippedRoutedAway: 0,
     };
     const applied = applyRelevanceRows(prepared, [
       { fact: architecture, heuristicKept: true, ...decision },

@@ -192,7 +192,7 @@ Scan durable sources, extract high-signal candidates, and retain them into the c
 
 | Flag | Description |
 |------|-------------|
-| `--dry-run` | Preview candidates without retaining or writing the seed manifest. With `--judge jev`, may recall up to 5 observation summaries and preview extracted facts (both read-only). Prints audience comparisons when present |
+| `--dry-run` | Preview candidates without retaining or writing the seed manifest. With `--judge jev`, may recall up to 5 observation summaries and preview extracted facts (both read-only). Prints audience comparisons and `bankRoutes` (bank + rule per section) when present |
 | `--force` | Re-seed even when source content hashes are unchanged |
 | `--refresh-mental-models` | After retain, refresh declared mental models (opt-in; may overlap `refresh_after_consolidation`) |
 | `--allow-narrower-audience` | Allow retain when a source or private repo is narrower than the bank audience |

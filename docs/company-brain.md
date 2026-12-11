@@ -90,6 +90,7 @@ Orto deletes only after you confirm prune (or after `--yes` with an explicit sel
 A company brain composes banks rather than merging repositories into one: each repository keeps its own bank and owner.
 List banks this project reads under `sharedBanks` in `.orto/config.json`; `orto mcp` emits one bank-scoped MCP entry per bank and marks shared banks read-only (see [STRATEGY.md](../STRATEGY.md#one-owner-per-bank) and [configs](./orto-configs.md)).
 When more than one repository must write the same bank, set `multiRepoBank` and an explicit `repoKey` so document ids stay collision-free (see [configs](./orto-configs.md#multi-repo-banks)).
+To keep a section out of the wrong bank without Jev, set `bankRoutes` (path globs and optional headings) so seed skips retain into `config.bankId` when the map points elsewhere (see [configs](./orto-configs.md#deterministic-bank-routes)).
 
 The same `seed` / `mcp` flow targets a local server or Hindsight Cloud.
 Cloud is opt-in.

@@ -23,6 +23,14 @@ export interface ObservationLink {
   observationId: string;
 }
 
+export interface BankRouteStamp {
+  bankId: string;
+  reason: string;
+  source: "map" | "default";
+  matchedPath?: string;
+  matchedHeading?: string;
+}
+
 export interface CandidateFact {
   id: string;
   title: string;
@@ -32,6 +40,7 @@ export interface CandidateFact {
   provenance: Provenance;
   bankKind?: BankKindStamp;
   observationLinks?: ObservationLink[];
+  route?: BankRouteStamp;
 }
 
 export interface ExtractedSource {

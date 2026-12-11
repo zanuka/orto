@@ -68,6 +68,7 @@ Written by `orto init`. Portable project identity for this repo.
 | `deploymentProfile` | Optional share profile hint: `local` (default), `lan`, `vpn`, `public`, `hindsight-cloud`. |
 | `audience` | Optional bank audience override used by the audience guard (`private` … `public`). |
 | `sharedBanks` | Optional list of shared banks this project reads (`bankId`, optional `audience`, `description`). `orto mcp` emits one `hindsight-<bankId>` entry per bank and marks them read-only in agent rules. |
+| `bankRoutes` | Optional deterministic routing map: path globs (and optional heading patterns) to a `bankId`. Seed applies the map with Jev off; sections that map away from `config.bankId` are skipped for this retain. Unmapped sections stay on the project bank. |
 | `multiRepoBank` | When `true`, this project writes into a bank that more than one repository may write. Document ids become `orto:<repoKey>:<path>#<section>`. Default is single-repo ids (`orto:<path>#<section>`). |
 | `repoKey` | Stable slug for this repository when `multiRepoBank` is true. Set explicitly in config; Orto never derives it from the directory name. |
 | `docker.containerName` / `volumeName` | Which **local Docker server** hosts banks: not 1:1 with `bankId`. Skip under Cloud. |
@@ -115,6 +116,28 @@ Example:
 
 `orto mcp` (and `--dry-run`) lists the project bank plus each shared bank.
 Shared banks are never a seed/store target from this repository.
+
+### Deterministic bank routes
+
+Route sections to another bank without Jev by listing path globs (first match wins) and optional heading filters (substring or `/regex/flags/`):
+
+```json
+{
+  "bankId": "billing-service",
+  "bankRoutes": [
+    {
+      "bankId": "design-system",
+      "paths": ["docs/tokens/**", "docs/design/**"],
+      "headings": ["token", "/color|typography/i"]
+    }
+  ]
+}
+```
+
+`seed` and `store` stamp each candidate with the matched rule or `default`.
+Facts whose mapped `bankId` differs from `config.bankId` are not retained into the current bank (warnings + dry-run labels show the target and rule).
+Live retain into the other bank is still a later Phase 8 step.
+Optional `judgeBankRoute` remains an opt-in refinement for unmapped sections only.
 
 Never put API keys in `share.json`.
 Use env vars.

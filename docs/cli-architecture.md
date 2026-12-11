@@ -291,13 +291,18 @@ The extractor is **heuristic**, not an LLM:
 Each candidate gets a stable id used as Hindsight `document_id`, e.g. `orto:README.md#core-principles`. Re-retaining the same id upserts in Hindsight.
 When `multiRepoBank` is true, ids are repo-qualified (`orto:<repoKey>:<path>#<section>`) so more than one repository can write the same bank without collisions. Single-repo banks keep the unqualified form.
 
+When `bankRoutes` is set, the seeder resolves each candidate against path globs (and optional heading patterns) before retain.
+Mapped-away facts are stamped and skipped for the current bank; unmapped facts stay on `config.bankId`.
+`seed --dry-run` prints bank + rule per section. This path does not require Jev.
+
 ## Seeder and incremental re-seed
 
 1. Hash each source file (`sha256`).
 2. Compare to `.orto/local/seed-manifest.json`.
 3. Unchanged sources are skipped unless `--force`.
-4. Live seed maps candidates → retain items (`content`, `context`, `document_id`, `timestamp: "unset"`, metadata, tags).
-5. On success, rewrite the manifest with new hashes and fact ids.
+4. Apply `bankRoutes` (when configured): keep facts for `config.bankId`, skip mapped-away facts.
+5. Live seed maps remaining candidates → retain items (`content`, `context`, `document_id`, `timestamp: "unset"`, metadata, tags).
+6. On success, rewrite the manifest with new hashes and fact ids.
 
 Synchronous retain (default) prints a clear warning not to close the terminal or press Ctrl+C, then the plan (files, sections, rough duration at ~75s per section), then retains **one item at a time** with `[i/N] percent done <id> (<memories>, <seconds>)` progress and a time-remaining estimate from the running average once the first section completes. Hindsight LLM extraction often takes several seconds per item, so a full first seed can take minutes: that is expected, not a hang.
 
