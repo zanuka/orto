@@ -3,14 +3,16 @@ MCP retain guardrail decides whether an agent may call Hindsight retain mid-sess
 Harnesses and future MCP proxies call judgeMcpRetain before forwarding retain.
 One Jev call asks whether the payload is durable project knowledge
 (is_durable_project_knowledge), whether it is session fluff (is_session_fluff),
-and which action to take (allow | deny | suggest_seed_instead).
+and which action to take (propose | deny).
 
-Default deny on fluff or low confidence. Confident allow only when the action
-is allow and durability is a confident yes. suggest_seed_instead denies the
-MCP retain and tells the agent to use orto seed / store instead. When the
-judge is off, or Jev falls back, heuristicDenyMcpRetain still blocks obvious
-chat-shaped payloads and allows clear ADR-shaped markdown. Secrets are denied
-before any TypeSafe call.
+Agents propose and people decide. No outcome here is a direct retain: the
+helper never returns allow and never calls retain. Durable, ADR-shaped payloads
+return propose, which routes the agent to an ADR or doc change on a branch, or
+to an orto store proposal (orto store --propose-from-paths ... --enqueue). Default
+deny on fluff or low confidence. Propose needs a confident durability yes.
+When the judge is off, or Jev falls back, heuristicDenyMcpRetain still denies
+obvious chat-shaped payloads and proposes for clear ADR-shaped markdown.
+Secrets are denied before any TypeSafe call.
 */
 
 import { noulBand, type NoulBand } from "./relevance.js";
@@ -27,11 +29,7 @@ import type {
   NoulQuestion,
 } from "./types.js";
 
-export const MCP_RETAIN_ACTIONS = [
-  "allow",
-  "deny",
-  "suggest_seed_instead",
-] as const;
+export const MCP_RETAIN_ACTIONS = ["propose", "deny"] as const;
 
 export type McpRetainAction = (typeof MCP_RETAIN_ACTIONS)[number];
 
@@ -53,11 +51,8 @@ export interface McpRetainDecision {
 export const MCP_RETAIN_DENY_MESSAGE =
   "Do not retain mid-session through MCP. Write durable knowledge into repo docs or ADRs, then run `orto seed` or `orto store`.";
 
-export const MCP_RETAIN_SUGGEST_SEED_MESSAGE =
-  "This looks durable, but MCP retain is the wrong path. Save it in the repo and run `orto seed` or `orto store` instead.";
-
-export const MCP_RETAIN_ALLOW_MESSAGE =
-  "Retain allowed: payload looks like durable project knowledge.";
+export const MCP_RETAIN_PROPOSE_MESSAGE =
+  "This looks durable, but do not retain it through MCP. Propose it instead: write the ADR or doc change on a branch for review, or queue an `orto store --propose-from-paths <paths> --enqueue` proposal. A person accepts it into a doc before it becomes project knowledge.";
 
 export function mcpRetainQuestions(): Record<string, JudgeQuestion> {
   return {
@@ -88,9 +83,9 @@ export function heuristicDenyMcpRetain(text: string): McpRetainDecision {
 
   if (looksLikeDurableProjectKnowledge(text)) {
     return {
-      verdict: "allow",
+      verdict: "propose",
       reason: "heuristic durable project knowledge",
-      agentMessage: MCP_RETAIN_ALLOW_MESSAGE,
+      agentMessage: MCP_RETAIN_PROPOSE_MESSAGE,
       source: "heuristic",
     };
   }
@@ -148,25 +143,16 @@ export function interpretMcpRetain(input: {
     };
   }
 
-  if (actionConfident && chosen?.choice === "suggest_seed_instead") {
-    return {
-      ...base,
-      verdict: "suggest_seed_instead",
-      reason: "suggest seed or store instead",
-      agentMessage: MCP_RETAIN_SUGGEST_SEED_MESSAGE,
-    };
-  }
-
   if (
     actionConfident &&
-    chosen?.choice === "allow" &&
+    chosen?.choice === "propose" &&
     durableBand === "yes"
   ) {
     return {
       ...base,
-      verdict: "allow",
-      reason: "durable project knowledge",
-      agentMessage: MCP_RETAIN_ALLOW_MESSAGE,
+      verdict: "propose",
+      reason: "durable project knowledge; propose instead of retaining",
+      agentMessage: MCP_RETAIN_PROPOSE_MESSAGE,
     };
   }
 
@@ -174,8 +160,8 @@ export function interpretMcpRetain(input: {
     ...base,
     verdict: "deny",
     reason:
-      actionConfident && chosen?.choice === "allow"
-        ? "allow without confident durability"
+      actionConfident && chosen?.choice === "propose"
+        ? "propose without confident durability"
         : `MCP retain below ${input.confidence.toFixed(2)}; default deny`,
     agentMessage: MCP_RETAIN_DENY_MESSAGE,
   };
@@ -360,28 +346,20 @@ function actionQuestion(): ChoiceQuestion {
     type: "choice",
     instructions: "What should Orto do with this MCP retain attempt?",
     criteria: {
-      allow: {
-        what: "Allow MCP retain because the payload is durable project knowledge.",
-        not_for: "Chat, diffs, secrets, or anything that should go through seed/store.",
+      propose: {
+        what: "Do not retain. Route the durable payload to a proposal: an ADR or doc change on a branch, or an orto store proposal for a person to accept.",
+        not_for: "Chat, diffs, secrets, or session scratch.",
         examples: [
-          "A short ADR body the operator explicitly asked to retain.",
-          "A coding standard paragraph already reviewed for the bank.",
+          "A short ADR body the operator explicitly asked to keep.",
+          "A coding standard paragraph that belongs in docs/ first.",
         ],
       },
       deny: {
         what: "Deny MCP retain. The payload is fluff, unsafe, or not bank-worthy.",
-        not_for: "Clear durable docs that should be seeded from disk instead.",
+        not_for: "Clear durable docs that should be proposed as an ADR or store proposal.",
         examples: [
           "I just tried X and got this stack trace.",
           "User/assistant chat transcript.",
-        ],
-      },
-      suggest_seed_instead: {
-        what: "Deny MCP retain, but tell the agent to persist the claim via orto seed or store.",
-        not_for: "Obvious fluff that should simply be denied.",
-        examples: [
-          "A solid architecture note pasted mid-session that belongs in docs/ first.",
-          "A decision write-up that should become an ADR on disk.",
         ],
       },
     },

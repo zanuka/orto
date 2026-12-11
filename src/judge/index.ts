@@ -192,9 +192,8 @@ export type {
 } from "./retain-tags.js";
 export {
   MCP_RETAIN_ACTIONS,
-  MCP_RETAIN_ALLOW_MESSAGE,
   MCP_RETAIN_DENY_MESSAGE,
-  MCP_RETAIN_SUGGEST_SEED_MESSAGE,
+  MCP_RETAIN_PROPOSE_MESSAGE,
   formatMcpRetainLines,
   heuristicDenyMcpRetain,
   interpretMcpRetain,

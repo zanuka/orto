@@ -121,7 +121,7 @@ Questions on a sanitized payload:
 
 - Noul `is_durable_project_knowledge`
 - Noul `is_session_fluff`
-- Choice `action`: `allow | deny | suggest_seed_instead`
+- Choice `action`: `propose | deny`
 
 Default deny on fluff or low confidence. The agent is told to use `orto seed` / `store`, not mid-session retain. With the judge off, conservative heuristic deny rules still apply to obvious chat-shaped payloads.
 
