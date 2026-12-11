@@ -431,14 +431,15 @@ One call asks:
 
 - Noul `is_durable_project_knowledge`
 - Noul `is_session_fluff` (chat, diffs, "I just tried X")
-- Choice `action`: `allow`, `deny`, or `suggest_seed_instead`
+- Choice `action`: `propose` or `deny`
 
 Helper results, not server permissions:
 
 - Default deny on fluff or low confidence
-- Confident allow only when `action=allow` and durability is a confident yes
-- `suggest_seed_instead` denies MCP retain and tells the agent to use `orto seed` / `orto store`
-- When the judge is off (or Jev falls back), `heuristicDenyMcpRetain` still denies chat-shaped payloads and allows clear ADR-shaped markdown
+- Never `allow`: no outcome is a direct retain into the project bank. Agents propose and people decide.
+- `propose` only when `action=propose` and durability is a confident yes. It tells the agent to write the ADR or doc change on a branch, or queue `orto store --propose-from-paths ... --enqueue`
+- Chat-shaped payloads and secrets are `deny`
+- When the judge is off (or Jev falls back), `heuristicDenyMcpRetain` still denies chat-shaped payloads and returns `propose` for clear ADR-shaped markdown
 
 For a durable decision, propose an edit to the source doc and seed or store the reviewed change.
 Generated agent instructions cannot prevent a direct write; configuring server-enforced read-only tools is tracked separately in [#151](https://github.com/zanuka/orto/issues/151).

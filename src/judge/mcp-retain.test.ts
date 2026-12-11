@@ -7,7 +7,7 @@ import {
   looksLikeSessionFluff,
   mcpRetainQuestions,
   MCP_RETAIN_DENY_MESSAGE,
-  MCP_RETAIN_SUGGEST_SEED_MESSAGE,
+  MCP_RETAIN_PROPOSE_MESSAGE,
 } from "./mcp-retain.js";
 import type { Judge, JudgeEvaluateInput, JudgeResult } from "./types.js";
 
@@ -32,7 +32,7 @@ class ScriptedJudge implements Judge {
   readonly calls: JudgeEvaluateInput[] = [];
   durable = 0.94;
   fluff = 0.05;
-  action = "allow";
+  action = "propose";
   actionConfidence = 0.92;
 
   async evaluate(input: JudgeEvaluateInput): Promise<JudgeResult> {
@@ -70,11 +70,14 @@ describe("mcp retain guardrail", () => {
     expect(decision.agentMessage).toBe(MCP_RETAIN_DENY_MESSAGE);
   });
 
-  it("heuristically allows ADR-shaped retain payloads", () => {
+  it("heuristically proposes (never allows) ADR-shaped retain payloads", () => {
     expect(looksLikeDurableProjectKnowledge(ADR_TEXT)).toBe(true);
     const decision = heuristicDenyMcpRetain(ADR_TEXT);
-    expect(decision.verdict).toBe("allow");
+    expect(decision.verdict).toBe("propose");
+    expect(decision.verdict).not.toBe("allow");
     expect(decision.source).toBe("heuristic");
+    expect(decision.agentMessage).toBe(MCP_RETAIN_PROPOSE_MESSAGE);
+    expect(decision.agentMessage).toContain("--propose-from-paths");
   });
 
   it("defaults to deny when the payload is ambiguous", () => {
@@ -84,19 +87,19 @@ describe("mcp retain guardrail", () => {
     expect(decision.verdict).toBe("deny");
   });
 
-  it("allows a confident durable ADR when the judge is on", async () => {
+  it("proposes a confident durable ADR when the judge is on", async () => {
     const judge = new ScriptedJudge();
     const decision = await judgeMcpRetain({
       text: ADR_TEXT,
       judge,
       confidence: 0.8,
     });
-    expect(decision.verdict).toBe("allow");
+    expect(decision.verdict).toBe("propose");
     expect(decision.source).toBe("jev");
     expect(judge.calls[0]?.questions).toEqual(mcpRetainQuestions());
   });
 
-  it("denies confident session fluff even if action says allow", () => {
+  it("denies confident session fluff even if action says propose", () => {
     const decision = interpretMcpRetain({
       confidence: 0.8,
       answers: {
@@ -104,8 +107,8 @@ describe("mcp retain guardrail", () => {
         is_session_fluff: { type: "noul", noul: 0.95 },
         action: {
           type: "choice",
-          choice: "allow",
-          probabilities: { allow: 0.9 },
+          choice: "propose",
+          probabilities: { propose: 0.9 },
           confidence: 0.9,
         },
       },
@@ -114,22 +117,65 @@ describe("mcp retain guardrail", () => {
     expect(decision.reason).toBe("session fluff");
   });
 
-  it("suggests seed instead when the action says so", () => {
+  it("denies a confident propose action without confident durability", () => {
     const decision = interpretMcpRetain({
       confidence: 0.8,
       answers: {
-        is_durable_project_knowledge: { type: "noul", noul: 0.9 },
+        is_durable_project_knowledge: { type: "noul", noul: 0.5 },
         is_session_fluff: { type: "noul", noul: 0.1 },
         action: {
           type: "choice",
-          choice: "suggest_seed_instead",
-          probabilities: { suggest_seed_instead: 0.91 },
+          choice: "propose",
+          probabilities: { propose: 0.91 },
           confidence: 0.91,
         },
       },
     });
-    expect(decision.verdict).toBe("suggest_seed_instead");
-    expect(decision.agentMessage).toBe(MCP_RETAIN_SUGGEST_SEED_MESSAGE);
+    expect(decision.verdict).toBe("deny");
+    expect(decision.reason).toBe("propose without confident durability");
+  });
+
+  it("treats a legacy allow action as unknown and denies it", () => {
+    const decision = interpretMcpRetain({
+      confidence: 0.8,
+      answers: {
+        is_durable_project_knowledge: { type: "noul", noul: 0.95 },
+        is_session_fluff: { type: "noul", noul: 0.05 },
+        action: {
+          type: "choice",
+          choice: "allow",
+          probabilities: { allow: 0.95 },
+          confidence: 0.95,
+        },
+      },
+    });
+    expect(decision.verdict).toBe("deny");
+  });
+
+  it("denies secret payloads on heuristic and Jev paths without calling Jev", async () => {
+    const secretText = `${ADR_TEXT}\nAPI_KEY=sk-abcdefghijklmnopqrstuvwxyz0123456789`;
+    expect(heuristicDenyMcpRetain(secretText).verdict).toBe("deny");
+    const judge = new ScriptedJudge();
+    const decision = await judgeMcpRetain({
+      text: secretText,
+      judge,
+      confidence: 0.8,
+    });
+    expect(decision.verdict).toBe("deny");
+    expect(judge.calls).toHaveLength(0);
+  });
+
+  it("denies chat-shaped payloads on the Jev path", async () => {
+    const judge = new ScriptedJudge();
+    judge.durable = 0.1;
+    judge.fluff = 0.95;
+    judge.action = "deny";
+    const decision = await judgeMcpRetain({
+      text: CHAT_TEXT,
+      judge,
+      confidence: 0.8,
+    });
+    expect(decision.verdict).toBe("deny");
   });
 
   it("defaults to deny on low-confidence action", () => {
@@ -140,8 +186,8 @@ describe("mcp retain guardrail", () => {
         is_session_fluff: { type: "noul", noul: 0.3 },
         action: {
           type: "choice",
-          choice: "allow",
-          probabilities: { allow: 0.4 },
+          choice: "propose",
+          probabilities: { propose: 0.4 },
           confidence: 0.4,
         },
       },
