@@ -274,6 +274,45 @@ describe("OrtoConfigSchema", () => {
       }),
     ).toThrow();
   });
+
+  it("accepts optional bankRoutes map", () => {
+    const parsed = OrtoConfigSchema.parse({
+      version: 1,
+      name: "billing-fixture",
+      provider: "hindsight",
+      bankId: "billing-service",
+      root: ".",
+      createdAt: new Date().toISOString(),
+      bankRoutes: [
+        {
+          bankId: "design-system",
+          paths: ["docs/tokens/**"],
+          headings: ["token", "/color|typography/i"],
+        },
+      ],
+    });
+    expect(parsed.bankRoutes).toEqual([
+      {
+        bankId: "design-system",
+        paths: ["docs/tokens/**"],
+        headings: ["token", "/color|typography/i"],
+      },
+    ]);
+  });
+
+  it("rejects bankRoutes without paths", () => {
+    expect(() =>
+      OrtoConfigSchema.parse({
+        version: 1,
+        name: "billing-fixture",
+        provider: "hindsight",
+        bankId: "billing-service",
+        root: ".",
+        createdAt: new Date().toISOString(),
+        bankRoutes: [{ bankId: "design-system", paths: [] }],
+      }),
+    ).toThrow();
+  });
 });
 
 describe("slugify / normalizeResourceName", () => {

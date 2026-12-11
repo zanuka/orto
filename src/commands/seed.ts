@@ -66,6 +66,10 @@ import {
   saveSeedManifest,
 } from "../seeder/manifest.js";
 import {
+  formatBankRouteMapLines,
+  normalizeBankRouteRules,
+} from "../seeder/bank-route-map.js";
+import {
   nextManifest,
   prepareSeed,
   toRetainItems,
@@ -197,6 +201,9 @@ export async function runSeed(options: SeedOptions = {}): Promise<SeedResult> {
     allowNarrowerAudience: options.allowNarrowerAudience ?? false,
     repoVisibility,
     ...(repoKey !== undefined ? { repoKey } : {}),
+    ...(config.bankRoutes !== undefined
+      ? { bankRoutes: normalizeBankRouteRules(config.bankRoutes) }
+      : {}),
     ...(config.scanner !== undefined ? { scanner: config.scanner } : {}),
   });
   for (const path of prepared.secretSkipPaths) {
@@ -210,6 +217,11 @@ export async function runSeed(options: SeedOptions = {}): Promise<SeedResult> {
   for (const path of prepared.audienceNarrowerPaths) {
     console.error(
       `Warning: skipped ${path}: source audience is narrower than bank audience "${bankAudience}". Pass --allow-narrower-audience to override.`,
+    );
+  }
+  for (const fact of prepared.routedAwayFacts) {
+    console.error(
+      `Warning: skipped ${fact.id}: routed to bank "${fact.route?.bankId ?? "?"}" (${fact.route?.reason ?? "map"}); not retained into "${config.bankId}".`,
     );
   }
 
@@ -1077,6 +1089,22 @@ function printSeedPlan(input: {
       console.log(line);
     }
   }
+  const routedFacts = [
+    ...prepared.factsToRetain,
+    ...prepared.routedAwayFacts,
+  ];
+  if (
+    routedFacts.some((fact) => fact.route !== undefined) ||
+    prepared.skippedRoutedAway > 0
+  ) {
+    for (const line of formatBankRouteMapLines({
+      facts: routedFacts,
+      currentBankId: prepared.bankId,
+      dryRun: input.dryRun,
+    })) {
+      console.log(line);
+    }
+  }
   console.log("");
 
   if (prepared.sources.length === 0) {
@@ -1108,6 +1136,11 @@ function printSeedPlan(input: {
           `    - [${fact.bankKind?.id ?? fact.knowledgeKind} score=${fact.score}] ${fact.title}`,
         );
         console.log(`      id: ${fact.id}`);
+        if (fact.route !== undefined) {
+          console.log(
+            `      bank: ${fact.route.bankId} (${fact.route.reason})`,
+          );
+        }
         const excerpt = fact.content.replace(/\s+/g, " ").trim().slice(0, 100);
         console.log(`      excerpt: ${excerpt}`);
         for (const link of fact.observationLinks ?? []) {
@@ -1153,6 +1186,18 @@ function printSeedPlan(input: {
     );
     for (const path of prepared.audienceNarrowerPaths) {
       console.log(`  ${path}`);
+    }
+    console.log("");
+  }
+
+  if (prepared.skippedRoutedAway > 0) {
+    console.log(
+      `${prefix}Routed away ${prepared.skippedRoutedAway} fact(s) to another bank (not retained into "${prepared.bankId}"):`,
+    );
+    for (const fact of prepared.routedAwayFacts) {
+      console.log(
+        `  ${fact.id} → ${fact.route?.bankId ?? "?"} (${fact.route?.reason ?? "map"})`,
+      );
     }
     console.log("");
   }

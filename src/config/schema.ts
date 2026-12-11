@@ -95,6 +95,12 @@ export const SharedBankSchema = z.object({
   description: z.string().min(1).optional(),
 });
 
+export const BankRouteRuleSchema = z.object({
+  bankId: z.string().min(1),
+  paths: z.array(z.string().min(1)).min(1),
+  headings: z.array(z.string().min(1)).optional(),
+});
+
 export const OrtoConfigSchema = z.object({
   version: z.literal(1),
   name: z.string().min(1),
@@ -106,6 +112,7 @@ export const OrtoConfigSchema = z.object({
   deploymentProfile: z.enum(DEPLOYMENT_PROFILES).optional(),
   audience: z.enum(BANK_AUDIENCES).optional(),
   sharedBanks: z.array(SharedBankSchema).optional(),
+  bankRoutes: z.array(BankRouteRuleSchema).optional(),
   multiRepoBank: z.boolean().optional(),
   repoKey: z.string().min(1).optional(),
   docker: DockerConfigSchema.optional(),
@@ -130,6 +137,7 @@ export type ExternalAllowlistEntry = z.infer<
 export type ExternalSourcesConfig = z.infer<typeof ExternalSourcesSchema>;
 export type ExternalProvider = (typeof EXTERNAL_PROVIDERS)[number];
 export type SharedBankConfig = z.infer<typeof SharedBankSchema>;
+export type BankRouteRuleConfig = z.infer<typeof BankRouteRuleSchema>;
 export type OrtoConfig = z.infer<typeof OrtoConfigSchema>;
 export type ExtractionAggressivenessConfig =
   (typeof EXTRACTION_AGGRESSIVENESS)[number];
