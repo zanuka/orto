@@ -247,6 +247,9 @@ Keep-and-connect control plane for [#104](https://github.com/zanuka/orto/issues/
 ## Phase 8: Advanced & Extensibility
 
 - [ ] File watcher / event-driven re-seeding (wire `judgeWatcherGate` / `collectSeedEnqueue` into an opt-in watch loop; enqueue already converges on `.orto/local/store-queue.json` from [#105](https://github.com/zanuka/orto/issues/105); gate helper: [JEV-13](https://github.com/zanuka/orto/issues/42))
+- [ ] Optional source-layer search companion (qmd, opt-in, operator-installed; never a memory provider or default lookup path)
+  - [ ] [#178](https://github.com/zanuka/orto/issues/178): optional qmd MCP wiring and agent guidance for source-layer search (opt-in, not vendored)
+  - [ ] [#179](https://github.com/zanuka/orto/issues/179): optional qmd-assisted `store --propose-adopt` triage for large doc trees
 - [ ] Multi-provider support: Hindsight remains first-class and the default; other backends are opt-in CLI options
   - [ ] Multi-provider foundation (extract `HindsightProvider`, `--provider` dispatch; destination-kind decision shipped: [JEV-31](https://github.com/zanuka/orto/issues/55), follow-up: [#117](https://github.com/zanuka/orto/issues/117))
   - [ ] Mem0 adapter
